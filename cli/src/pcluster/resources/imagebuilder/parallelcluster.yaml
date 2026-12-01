@@ -137,6 +137,11 @@ phases:
                 [[ $OS =~ rocky ]] && yum versionlock rocky-release rocky-repos
                 [[ $OS =~ rhel ]] && yum versionlock redhat-release
               else
+                [[ "${CfnParamUpdateOsAndReboot}" == "false" ]] && {
+                  # Disable apt-daily and unattended upgrades before the first apt-get, as they hold the dpkg lock
+                  flock $(apt-config shell StateDir Dir::State/d | sed -r "s/.*'(.*)\/?'$/\1/")/daily_lock systemctl disable --now apt-daily.timer apt-daily.service apt-daily-upgrade.timer apt-daily-upgrade.service
+                  [ ! -f /etc/apt/apt.conf.d/20auto-upgrades ] || sed "/Update-Package-Lists/s/\"1\"/\"0\"/; /Unattended-Upgrade/s/\"1\"/\"0\"/;" /etc/apt/apt.conf.d/20auto-upgrades > "/etc/apt/apt.conf.d/51pcluster-unattended-upgrades"
+                }
                 # Refresh the package index first: the index inherited from the base AMI can still
                 # reference package versions already rotated out of the pool, which fails the fetch.
                 apt-get -y update
@@ -170,12 +175,6 @@ phases:
                 # Do not install curl on al2023 since curl-minimal-8.5.0-1.amzn2023* is already shipped and conflicts.
                 [[ $OS == alinux2023 ]] || yum -y install curl
               else
-                [[ "${CfnParamUpdateOsAndReboot}" == "false" ]] && {
-                  # disable apt-daily.timer to avoid dpkg lock
-                  flock $(apt-config shell StateDir Dir::State/d | sed -r "s/.*'(.*)\/?'$/\1/")/daily_lock systemctl disable --now apt-daily.timer apt-daily.service apt-daily-upgrade.timer apt-daily-upgrade.service
-                  # disable unattended upgrades
-                  [ ! -f /etc/apt/apt.conf.d/20auto-upgrades ] || sed "/Update-Package-Lists/s/\"1\"/\"0\"/; /Unattended-Upgrade/s/\"1\"/\"0\"/;" /etc/apt/apt.conf.d/20auto-upgrades > "/etc/apt/apt.conf.d/51pcluster-unattended-upgrades"
-                }
                 apt-get clean
                 apt-get -y update
                 apt-get -y install build-essential curl wget jq
