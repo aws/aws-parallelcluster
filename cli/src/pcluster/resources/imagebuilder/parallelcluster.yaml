@@ -34,17 +34,21 @@ phases:
                 *) echo "Unsupported OS: $RELEASE" && exit {{ FailExitCode }} ;;
               esac
 
-      # Disable snap refresh to prevent background updates during build (Ubuntu only)
-      - name: DisableSnapRefresh
+      # Disable snap refresh, apt-daily and unattended upgrades to prevent background updates during build (Ubuntu only).
+      - name: DisableBackgroundUpdates
         action: ExecuteBash
         inputs:
           commands:
             - |
               set -euxo pipefail
               OS="{{ build.OperatingSystemName.outputs.stdout }}"
-              if [[ $OS =~ ^ubuntu ]] && command -v snap &>/dev/null; then
-                snap watch --last=auto-refresh 2>/dev/null || true
-                snap refresh --hold && mkdir -p /opt/parallelcluster && touch /opt/parallelcluster/pcluster_build_image_snap_hold
+              if [[ $OS =~ ^ubuntu ]]; then
+                if command -v snap &>/dev/null; then
+                  snap watch --last=auto-refresh 2>/dev/null || true
+                  snap refresh --hold && mkdir -p /opt/parallelcluster && touch /opt/parallelcluster/pcluster_build_image_snap_hold
+                fi
+                flock $(apt-config shell StateDir Dir::State/d | sed -r "s/.*'(.*)\/?'$/\1/")/daily_lock systemctl disable --now apt-daily.timer apt-daily.service apt-daily-upgrade.timer apt-daily-upgrade.service
+                [ ! -f /etc/apt/apt.conf.d/20auto-upgrades ] || sed "/Update-Package-Lists/s/\"1\"/\"0\"/; /Unattended-Upgrade/s/\"1\"/\"0\"/;" /etc/apt/apt.conf.d/20auto-upgrades > "/etc/apt/apt.conf.d/51pcluster-unattended-upgrades"
               fi
 
       # Initialize system information and URLs. RELEASE is like amzn.2023 | ubuntu.24.04 | rhel.9.8 | rocky.9.9
@@ -170,12 +174,6 @@ phases:
                 # Do not install curl on al2023 since curl-minimal-8.5.0-1.amzn2023* is already shipped and conflicts.
                 [[ $OS == alinux2023 ]] || yum -y install curl
               else
-                [[ "${CfnParamUpdateOsAndReboot}" == "false" ]] && {
-                  # disable apt-daily.timer to avoid dpkg lock
-                  flock $(apt-config shell StateDir Dir::State/d | sed -r "s/.*'(.*)\/?'$/\1/")/daily_lock systemctl disable --now apt-daily.timer apt-daily.service apt-daily-upgrade.timer apt-daily-upgrade.service
-                  # disable unattended upgrades
-                  [ ! -f /etc/apt/apt.conf.d/20auto-upgrades ] || sed "/Update-Package-Lists/s/\"1\"/\"0\"/; /Unattended-Upgrade/s/\"1\"/\"0\"/;" /etc/apt/apt.conf.d/20auto-upgrades > "/etc/apt/apt.conf.d/51pcluster-unattended-upgrades"
-                }
                 apt-get clean
                 apt-get -y update
                 apt-get -y install build-essential curl wget jq
