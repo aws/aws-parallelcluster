@@ -3,9 +3,6 @@ description: Bake PCluster AMI
 schemaVersion: 1.0
 
 constants:
-  - ChefVersion:
-      type: string
-      value: 19.4.46
   - FailExitCode:
       type: string
       value: 1
@@ -206,8 +203,8 @@ phases:
               fi
               
               OS="{{ build.OperatingSystemName.outputs.stdout }}"
-              ChefVersion={{ ChefVersion }}
-              [ -n "${CfnParamCincVersion}" ] && ChefVersion="${CfnParamCincVersion}"
+              # COOKBOOK_PACKAGES_VERSIONS["chef"] unless DevSettings overrides it (see imagebuilder_stack.py).
+              ChefVersion="${CfnParamCincVersion}"
               
               curl --retry 3 -L $CINC_URL | bash -s -- -v $ChefVersion
               
