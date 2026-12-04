@@ -136,12 +136,13 @@ phases:
               }
 
               get_source_version () {
+                # e.g. slurm-25.11.9.tar.bz2 -> 25.11.9; the hyphen leaves out other files, e.g. slurm_patches
                 PACKAGE_NAME="$1"
-                FILENAME="$(basename $(ls "/opt/parallelcluster/sources/${PACKAGE_NAME}"* 2> /dev/null || echo "NOT_INSTALLED"))"
-                FILENAME="${FILENAME%%.tar.gz}"
-                FILENAME="${FILENAME%%.zip}"
-                VERSION="${FILENAME#${PACKAGE_NAME}-}"
-                echo "${VERSION}"
+                FILE="$(ls -d "/opt/parallelcluster/sources/${PACKAGE_NAME}"-* 2> /dev/null | head -1 || true)"
+                [[ -n "${FILE}" ]] || { echo "NOT_INSTALLED"; return; }
+                FILENAME="$(basename "${FILE}")"
+                for SUFFIX in .tar.gz .tar.bz2 .tar.xz .zip; do FILENAME="${FILENAME%"${SUFFIX}"}"; done
+                echo "${FILENAME#"${PACKAGE_NAME}"-}"
               }
 
               # ParallelCluster bootstrap file
@@ -198,7 +199,7 @@ phases:
               # ARM - No version file
               if [ -z "${CUDA_VERSION}" ] && [ -d /usr/local/cuda ]; then
                 # Get cuda version from chef attributes
-                CUDA_VERSION=$(jq '.default.cluster.nvidia.cuda_version' {{ CookbookDefaultFile }} | tr -d '\n' | cut -d = -f 2 | xargs)
+                CUDA_VERSION=$(jq '.default.cluster.cuda.version' {{ CookbookDefaultFile }} | tr -d '\n' | cut -d = -f 2 | xargs)
               fi
               add_tag "parallelcluster:cuda_version" "${CUDA_VERSION}"
               append_description "cuda" "${CUDA_VERSION}"

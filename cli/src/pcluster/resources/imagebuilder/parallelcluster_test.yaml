@@ -104,7 +104,7 @@ phases:
           commands:
             - |
               set -v
-              PATTERN=$(jq '.default.cluster.munge.munge_version' {{ CookbookDefaultFile }})
+              PATTERN=$(jq '.default.cluster.munge.version' {{ CookbookDefaultFile }})
               VERSION=$(echo ${PATTERN} | tr -d '\n' | cut -d = -f 2 | xargs)
               echo ${VERSION}
 
@@ -114,18 +114,18 @@ phases:
           commands:
             - |
               set -v
-              PATTERN=$(jq '.default.cluster.nvidia.driver_version' {{ CookbookDefaultFile }})
+              PATTERN=$(jq '.default.cluster.nvidia_driver.version' {{ CookbookDefaultFile }})
               VERSION=$(echo ${PATTERN} | tr -d '\n' | cut -d = -f 2 | xargs)
               echo ${VERSION}
 
-      # Normalize cuda.version to major.minor (e.g. 13.0.2 -> 13.0) to match nvcc and the /usr/local/cuda-<ver> install dir.
+      # Normalize cuda.version (from the cookbook dependencies.yaml) to major.minor (e.g. 13.0.2 -> 13.0) to match nvcc and the /usr/local/cuda-<ver> install dir.
       - name: CudaVersion
         action: ExecuteBash
         inputs:
           commands:
             - |
               set -v
-              PATTERN=$(jq '.default.cluster.nvidia.cuda.version' {{ CookbookDefaultFile }})
+              PATTERN=$(jq '.default.cluster.cuda.version' {{ CookbookDefaultFile }})
               VERSION=$(echo ${PATTERN} | tr -d '\n' | cut -d = -f 2 | xargs | cut -d. -f1,2)
               echo ${VERSION}
 
