@@ -263,6 +263,14 @@ def retrieve_latest_ami(
         images = []
         for page in page_iterator:
             images.extend(page["Images"])
+        if ami_type == "pcluster":
+            # AMIs built with build overrides (e.g. the dependency pipeline's AMIs with dependencies from its test
+            # bucket) are not the branch's AMIs; build_second_stage skips them too.
+            images = [
+                image
+                for image in images
+                if not any(tag["Key"] == "build:parallelcluster:build_overrides" for tag in image.get("Tags", []))
+            ]
         image = _select_latest_image(images)
         image_id = image["ImageId"]
         image_name = image["Name"]
