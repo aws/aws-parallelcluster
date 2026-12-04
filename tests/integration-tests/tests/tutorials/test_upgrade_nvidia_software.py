@@ -9,6 +9,7 @@
 # or in the "LICENSE.txt" file accompanying this file.
 # This file is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, express or implied.
 # See the License for the specific language governing permissions and limitations under the License.
+import json
 import logging
 
 import boto3
@@ -62,8 +63,8 @@ DRIVER_ALIGNED_PACKAGES = ["nvidia-fabricmanager", "nvidia-imex"]
 # Upgrade methods, selected via the test's "flags" dimension. The "devsettings" flag installs the
 # stack via the pcluster cookbook driven by custom chef attributes; otherwise a custom EC2 Image
 # Builder component is used.
-# The "devsettings" method is expected to work only on ParallelCluster 3.16.0+, the version that introduced
-# the possibility to customize the URLs the cookbook retrieves the NVIDIA artifacts from.
+# The "devsettings" method uses the dependencies.yaml override format (cluster.<name> with its version and files),
+# introduced with ParallelCluster 3.17.0; earlier versions used per-dependency version and URL attributes.
 UPGRADE_METHOD_COMPONENT = "component"
 UPGRADE_METHOD_DEVSETTINGS = "devsettings"
 
@@ -122,8 +123,8 @@ def test_upgrade_nvidia_software(
       - default: a custom EC2 Image Builder component installs driver, NVLink stack and CUDA from the
         NVIDIA local repositories, with the versions injected into its AWSTOE constants.
       - "devsettings": the image is built with DevSettings.Cookbook.ExtraChefAttributes overriding
-        the NVIDIA version attributes, so the ParallelCluster cookbook installs the requested
-        versions.
+        the NVIDIA dependencies of the cookbook dependencies.yaml (version and files), so the
+        ParallelCluster cookbook installs the requested versions.
 
     Steps:
     1. Build the image config for the selected upgrade method (creating the Image Builder component
@@ -163,12 +164,7 @@ def test_upgrade_nvidia_software(
             config_file="devsettings.image.config.yaml",
             parent_image=parent_image,
             build_instance_type=instance,
-            nvidia_driver_version=NVIDIA_DRIVER_VERSION,
-            cuda_version=CUDA_VERSION,
-            cuda_release_nvidia_version=CUDA_RELEASE_NVIDIA_VERSION,
-            gdrcopy_version=GDRCOPY_VERSION,
-            gdrcopy_sha256=GDRCOPY_SHA256,
-            dcgm_version=DCGM_VERSION,
+            extra_chef_attributes=json.dumps(_devsettings_extra_chef_attributes(os, architecture)),
         )
 
     # Step 2: build the custom AMI with pcluster build-image.
@@ -200,6 +196,75 @@ def test_upgrade_nvidia_software(
     run_gpu_workload(scheduler_commands, partition=QUEUE_NAME)
 
     # Step 7: teardown is managed by clusters_factory, images_factory and nvidia_stack_component.
+
+
+# NVIDIA platform of the local repos and CUDA repositories for the RPM-based OSes this test runs on.
+NVIDIA_RPM_PLATFORMS = {
+    "alinux2023": "amzn2023",
+    "rhel8": "rhel8",
+    "rocky8": "rhel8",
+    "rhel9": "rhel9",
+    "rocky9": "rhel9",
+}
+
+
+def _devsettings_extra_chef_attributes(os, architecture):
+    """ExtraChefAttributes that make the cookbook install the NVIDIA stack versions of this test.
+
+    Each dependency is overridden with its version and the files this node installs (the build runs on a single
+    OS and architecture, so the records need no os/arch selector). Files downloaded from their own URL may come
+    without a sha256; the build log warns that they are not checked.
+    """
+    if os not in NVIDIA_RPM_PLATFORMS:
+        raise ValueError(f"The devsettings method supports {sorted(NVIDIA_RPM_PLATFORMS)}, not {os}")
+    platform = NVIDIA_RPM_PLATFORMS[os]
+    rpm_arch = {"x86_64": "x86_64", "arm64": "aarch64"}[architecture]
+    repo_arch = {"x86_64": "x86_64", "arm64": "sbsa"}[architecture]
+    cuda_dash = CUDA_RELEASE.replace(".", "-")
+    nvidia = "https://developer.download.nvidia.com/compute"
+    driver_rpm = f"nvidia-driver-local-repo-{platform}-{NVIDIA_DRIVER_VERSION}-1.0-1.{rpm_arch}.rpm"
+    cuda_rpm = f"cuda-repo-{platform}-{cuda_dash}-local-{CUDA_VERSION}_{CUDA_RELEASE_NVIDIA_VERSION}-1.{rpm_arch}.rpm"
+    cuda_major = CUDA_VERSION.split(".")[0]
+    # DCGM 4.6 is two packages: core and the build for the CUDA major (later versions split into more packages,
+    # each of which must be listed).
+    dcgm_packages = ["datacenter-gpu-manager-4-core", f"datacenter-gpu-manager-4-cuda{cuda_major}"]
+
+    def files(*urls, sha256=None):
+        return [{"download_url": url, **({"sha256": sha256} if sha256 else {})} for url in urls]
+
+    return {
+        "cluster": {
+            "nvidia": {"enabled": "yes"},
+            "nvidia_driver": {
+                "version": NVIDIA_DRIVER_VERSION,
+                "files": files(f"{nvidia}/nvidia-driver/{NVIDIA_DRIVER_VERSION}/local_installers/{driver_rpm}"),
+            },
+            "cuda": {
+                "version": CUDA_VERSION,
+                "files": files(f"{nvidia}/cuda/{CUDA_VERSION}/local_installers/{cuda_rpm}"),
+            },
+            "cuda_samples": {
+                "version": CUDA_RELEASE,
+                "files": files(f"https://github.com/NVIDIA/cuda-samples/archive/refs/tags/v{CUDA_RELEASE}.tar.gz"),
+            },
+            "gdrcopy": {
+                "version": GDRCOPY_VERSION,
+                "files": files(
+                    f"https://github.com/NVIDIA/gdrcopy/archive/refs/tags/v{GDRCOPY_VERSION}.tar.gz",
+                    sha256=GDRCOPY_SHA256,
+                ),
+            },
+            "dcgm": {
+                "version": DCGM_VERSION,
+                "files": files(
+                    *(
+                        f"{nvidia}/cuda/repos/{platform}/{repo_arch}/{package}-{DCGM_VERSION}.{rpm_arch}.rpm"
+                        for package in dcgm_packages
+                    )
+                ),
+            },
+        }
+    }
 
 
 def _render_component_document(test_datadir, architecture):

@@ -198,7 +198,7 @@ phases:
               # ARM - No version file
               if [ -z "${CUDA_VERSION}" ] && [ -d /usr/local/cuda ]; then
                 # Get cuda version from chef attributes
-                CUDA_VERSION=$(jq '.default.cluster.nvidia.cuda_version' {{ CookbookDefaultFile }} | tr -d '\n' | cut -d = -f 2 | xargs)
+                CUDA_VERSION=$(jq '.default.cluster.cuda.version' {{ CookbookDefaultFile }} | tr -d '\n' | cut -d = -f 2 | xargs)
               fi
               add_tag "parallelcluster:cuda_version" "${CUDA_VERSION}"
               append_description "cuda" "${CUDA_VERSION}"
