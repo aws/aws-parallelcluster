@@ -126,6 +126,10 @@ SharedStorage:
     MountDirPermissions:
       SetPermissions: {{ fsx_lustre_set_mount_dir_permissions }}
 {% endif %}
+{% if fsx_lustre_mount_dir_permissions %}
+    MountDirPermissions:
+      Permissions: {{ fsx_lustre_mount_dir_permissions }}
+{% endif %}
     FsxLustreSettings:
       FileSystemId: {{ existing_fsx_lustre_fs_id }}
 {% endif %}
