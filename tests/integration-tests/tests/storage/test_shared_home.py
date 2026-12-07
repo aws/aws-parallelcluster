@@ -59,6 +59,7 @@ def test_shared_home(
     """Verify the shared /home storage fs is available when set"""
     mount_dir = "/home"
     bucket_name = None
+    cluster2_config = None
 
     if is_fsx_openzfs_supported(region) and storage_type == "FsxOpenZfs":
         fsx_open_zfs_root_volume_id = create_fsx_open_zfs(fsx_factory, num=1)[0]
@@ -69,25 +70,52 @@ def test_shared_home(
             volume_id=fsx_open_zfs_volume_id,
             shared_storage_type=shared_storage_type,
         )
+        cluster2_config = cluster_config
     elif is_fsx_ontap_supported(region) and storage_type == "FsxOntap":
         fsx_ontap_fs_id = create_fsx_ontap(fsx_factory, num=1)[0]
         fsx_on_tap_volume_id = svm_factory(fsx_ontap_fs_id, num_volumes=1)[0]
         cluster_config = pcluster_config_reader(
+            output_file="pcluster.config.cluster1.yaml",
             mount_dir=mount_dir,
             storage_type=storage_type,
             volume_id=fsx_on_tap_volume_id,
             shared_storage_type=shared_storage_type,
+            mount_dir_permissions="711",
+        )
+        # The clusters share the volume: the second one leaves the mode set by the first
+        cluster2_config = pcluster_config_reader(
+            output_file="pcluster.config.cluster2.yaml",
+            mount_dir=mount_dir,
+            storage_type=storage_type,
+            volume_id=fsx_on_tap_volume_id,
+            shared_storage_type=shared_storage_type,
+            set_mount_dir_permissions=False,
         )
     elif (is_fsx_lustre_supported(region) and storage_type == "FsxLustre") or storage_type in ["Efs", "Ebs"]:
         cluster_config = pcluster_config_reader(
-            mount_dir=mount_dir, storage_type=storage_type, shared_storage_type=shared_storage_type
+            output_file="pcluster.config.cluster1.yaml",
+            mount_dir=mount_dir,
+            storage_type=storage_type,
+            shared_storage_type=shared_storage_type,
+            mount_dir_permissions="711",
+        )
+        cluster2_config = pcluster_config_reader(
+            output_file="pcluster.config.cluster2.yaml",
+            mount_dir=mount_dir,
+            storage_type=storage_type,
+            shared_storage_type=shared_storage_type,
         )
     else:
         pytest.skip("Skipping due to unsupported storage type")
     cluster1 = clusters_factory(cluster_config)
     _check_shared_home(cluster1, os, scheduler_commands_factory, storage_type, mount_dir, region, bucket_name, None)
-    cluster2 = clusters_factory(cluster_config)
+    cluster2 = clusters_factory(cluster2_config)
     _check_shared_home(cluster2, os, scheduler_commands_factory, storage_type, mount_dir, region, bucket_name, None)
+    # FSx for OpenZFS does not allow changing the permissions of its root directory
+    if storage_type != "FsxOpenZfs":
+        _check_mount_dir_mode(cluster1, mount_dir, "711")
+        # The second cluster keeps the default mode of /home, or the mode of the volume shared with the first cluster
+        _check_mount_dir_mode(cluster2, mount_dir, "711" if storage_type == "FsxOntap" else "755")
 
 
 def _check_shared_home(
@@ -130,6 +158,12 @@ def _check_shared_home(
         verify_directory_correctly_shared(
             remote_command_executor, f"{mount_dir}/{get_username_for_os(os)}", scheduler_commands
         )
+
+
+def _check_mount_dir_mode(cluster, mount_dir, expected_mode):
+    logging.info(f"Testing the mode of {mount_dir} on the head node")
+    mode = RemoteCommandExecutor(cluster).run_remote_command(f"stat -c %a {mount_dir}").stdout.strip()
+    assert_that(mode).described_as(f"Mode of {mount_dir}").is_equal_to(expected_mode)
 
 
 def _test_ebs_correctly_mounted(remote_command_executor, mount_dir, volume_size):
