@@ -229,7 +229,7 @@ start_slurmdbd_in_foreground() {
 # Wait until slurmdbd answers: sacctmgr reads the accounting database on a head node; an external Slurmdbd instance
 # has no slurm.conf for sacctmgr, so there slurmdbd must listen on DbdPort.
 wait_for_slurmdbd() {
-    local port elapsed=0
+    local port output elapsed=0
     if is_head_node; then
         until "${PREFIX}/bin/sacctmgr" -n show clusters >/dev/null 2>&1; do
             ((elapsed < SLURMDBD_ANSWER_TIMEOUT_SECONDS)) || fail "sacctmgr cannot read the accounting database"
@@ -239,7 +239,7 @@ wait_for_slurmdbd() {
     else
         port="$(conf_value DbdPort)"
         port="${port:-${SLURMDBD_PORT_DEFAULT}}"
-        until ss -ltn "sport = :${port}" | grep -q ":${port}"; do
+        until output="$(ss -ltn "sport = :${port}")" && grep -q ":${port}" <<<"${output}"; do
             ((elapsed < SLURMDBD_ANSWER_TIMEOUT_SECONDS)) || fail "slurmdbd is not listening on port ${port}"
             sleep 5
             elapsed=$((elapsed + 5))
@@ -265,8 +265,8 @@ start_daemons() {
 }
 
 wait_for_controller() {
-    local elapsed=0
-    until "${PREFIX}/bin/scontrol" ping 2>/dev/null | grep -q 'is UP'; do
+    local output elapsed=0
+    until output="$("${PREFIX}/bin/scontrol" ping 2>/dev/null)" && grep -q 'is UP' <<<"${output}"; do
         ((elapsed < CONTROLLER_PING_TIMEOUT_SECONDS)) || fail "slurmctld did not answer scontrol ping within ${CONTROLLER_PING_TIMEOUT_SECONDS} seconds"
         sleep 10
         elapsed=$((elapsed + 10))
