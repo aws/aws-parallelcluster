@@ -1268,6 +1268,10 @@ def test_dynamic_file_systems_update(  # noqa: C901
         config_file="pcluster.config.update.yaml",
         output_file="pcluster.config.update_login_fleet_stop.yaml",
         existing_efs_mount_dir=existing_efs_mount_dir,
+        # Change the permissions of storage mounted by the previous update (1777 so far): the head node changes the
+        # mode without mounting the storage again.
+        existing_efs_mount_dir_permissions="775",
+        fsx_lustre_mount_dir_permissions="755",
         fsx_lustre_mount_dir=existing_fsx_lustre_mount_dir,
         fsx_ontap_mount_dir=existing_fsx_ontap_mount_dir,
         fsx_open_zfs_mount_dir=existing_fsx_open_zfs_mount_dir,
@@ -1287,7 +1291,22 @@ def test_dynamic_file_systems_update(  # noqa: C901
         head_node_instance_type=head_node_instance_type,
     )
 
+    compute_nodes_before_update = cluster.get_cluster_instance_ids(node_type="Compute")
     cluster.update(update_cluster_config)
+
+    logging.info("Checking the permissions of the mounted storage changed without mounting it again")
+    _test_mount_dir_permissions(
+        remote_command_executor, {existing_efs_mount_dir: "775", existing_fsx_lustre_mount_dir: "755"}
+    )
+    assert_no_msg_in_logs(
+        remote_command_executor,
+        ["/var/log/chef-client.log"],
+        [
+            f"umount -fl {mount_dir}"
+            for mount_dir in remove_none_items([existing_efs_mount_dir, existing_fsx_lustre_mount_dir])
+        ],
+    )
+    assert_that(cluster.get_cluster_instance_ids(node_type="Compute")).is_equal_to(compute_nodes_before_update)
 
     # We forcefully terminate login nodes to save time.
     # In this way, we do not need to wait for them to be terminated by the scale-in operation of the AutoScalingGroup,
@@ -1331,9 +1350,8 @@ def test_dynamic_file_systems_update(  # noqa: C901
         # configuration with PyYAML, which would read a leading zero as an octal number.
         new_ebs_mount_dir_permissions="755",
         new_efs_set_mount_dir_permissions=False,
-        # Change the permissions of storage already mounted by the previous update (1777 so far): the head node
-        # changes the mode without mounting the storage again. With SetPermissions false the mode stays as it is.
-        existing_efs_mount_dir_permissions="775",
+        # Remove the permissions of the existing EFS (775): back to the default mode.
+        # With SetPermissions false the mode of the existing FSx Lustre (755) stays as it is.
         fsx_lustre_set_mount_dir_permissions=False,
         queue_update_strategy="DRAIN",
         login_nodes_count=0,
@@ -1435,13 +1453,14 @@ def test_dynamic_file_systems_update(  # noqa: C901
             # MountDirPermissions not set
             new_raid_mount_dir: "1777",
             new_lustre_mount_dir: "1777",
-            # Mounted by the previous update with the default mode, then changed by this update
-            existing_efs_mount_dir: "775",
-            existing_fsx_lustre_mount_dir: "1777",
+            # Set to 775 by the previous update, then removed by this update
+            existing_efs_mount_dir: "1777",
+            # Set to 755 by the previous update, then SetPermissions: false
+            existing_fsx_lustre_mount_dir: "755",
         },
     )
     # Non root users cannot write at the top of these mount directories
-    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_efs_mount_dir]
+    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_fsx_lustre_mount_dir]
 
     all_mount_dirs_update_2 = remove_none_items(
         [

@@ -34,6 +34,14 @@ SharedStorage:
   - MountDir: {{ mount_dir }}
     Name: home
     StorageType: {{ storage_type }}
+    {% if mount_dir_permissions %}
+    MountDirPermissions:
+      Permissions: {{ mount_dir_permissions }}
+    {% endif %}
+    {% if set_mount_dir_permissions is defined and set_mount_dir_permissions is not none %}
+    MountDirPermissions:
+      SetPermissions: {{ set_mount_dir_permissions }}
+    {% endif %}
     {% if storage_type == "FsxLustre" %}
     FsxLustreSettings:
       StorageCapacity: 1200
