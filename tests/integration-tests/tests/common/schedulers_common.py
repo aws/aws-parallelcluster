@@ -501,9 +501,18 @@ class SlurmCommands(SchedulerCommands):
         node_name = self._remote_command_executor.run_remote_command(
             f'scontrol show jobs {job_id} --json | jq -r ".jobs[0].batch_host"'
         ).stdout.strip()
+        return self.get_node_instance_id(node_name)
+
+    def get_node_instance_id(self, node_name):
+        """Return the id of the EC2 instance backing a Slurm node, as reported by Slurm."""
         return self._remote_command_executor.run_remote_command(
             f'scontrol show nodes {node_name} --json | jq -r ".nodes[0].instance_id"'
         ).stdout.strip()
+
+    def get_job_nodes(self, job_id):
+        """Return the expanded list of nodes a job was allocated, in Slurm's order."""
+        node_list = self.get_job_info(job_id, field="NodeList")
+        return self._remote_command_executor.run_remote_command(f"scontrol show hostnames {node_list}").stdout.split()
 
     def submit_command_and_assert_job_accepted(self, submit_command_args):
         """Submit a command and assert the job is accepted by scheduler."""
