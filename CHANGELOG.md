@@ -15,6 +15,8 @@ CHANGELOG
 
 **BUG FIXES**
 - Fix `update-cluster` failing with an unhandled exception when changing a shared storage `MountDir` with running nodes.
+- Fix `pcluster build-image` failure in isolated subnets with `install_http_proxy_address`, where the ParallelCluster
+  build component installed packages without the proxy.
 
 3.16.3
 ------
