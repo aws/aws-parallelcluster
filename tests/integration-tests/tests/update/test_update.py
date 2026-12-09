@@ -1268,6 +1268,10 @@ def test_dynamic_file_systems_update(  # noqa: C901
         config_file="pcluster.config.update.yaml",
         output_file="pcluster.config.update_login_fleet_stop.yaml",
         existing_efs_mount_dir=existing_efs_mount_dir,
+        # Change the permissions of storage mounted by the previous update (1777 so far): the head node changes the
+        # mode without mounting the storage again.
+        existing_efs_mount_dir_permissions="775",
+        fsx_lustre_mount_dir_permissions="755",
         fsx_lustre_mount_dir=existing_fsx_lustre_mount_dir,
         fsx_ontap_mount_dir=existing_fsx_ontap_mount_dir,
         fsx_open_zfs_mount_dir=existing_fsx_open_zfs_mount_dir,
@@ -1287,7 +1291,22 @@ def test_dynamic_file_systems_update(  # noqa: C901
         head_node_instance_type=head_node_instance_type,
     )
 
+    compute_nodes_before_update = cluster.get_cluster_instance_ids(node_type="Compute")
     cluster.update(update_cluster_config)
+
+    logging.info("Checking the permissions of the mounted storage changed without mounting it again")
+    _test_mount_dir_permissions(
+        remote_command_executor, {existing_efs_mount_dir: "775", existing_fsx_lustre_mount_dir: "755"}
+    )
+    assert_no_msg_in_logs(
+        remote_command_executor,
+        ["/var/log/chef-client.log"],
+        [
+            f"umount -fl {mount_dir}"
+            for mount_dir in remove_none_items([existing_efs_mount_dir, existing_fsx_lustre_mount_dir])
+        ],
+    )
+    assert_that(cluster.get_cluster_instance_ids(node_type="Compute")).is_equal_to(compute_nodes_before_update)
 
     # We forcefully terminate login nodes to save time.
     # In this way, we do not need to wait for them to be terminated by the scale-in operation of the AutoScalingGroup,
@@ -1325,6 +1344,15 @@ def test_dynamic_file_systems_update(  # noqa: C901
         new_lustre_deletion_policy="Retain",
         new_efs_mount_dir=new_efs_mount_dir,
         new_efs_deletion_policy="Retain",
+        # Restrict the permissions of the new EBS and leave those of the new EFS
+        # as the file system has them. The other new storage keeps the default mode (1777).
+        # The modes are written without quotes and without a leading zero: the tests framework loads and dumps the
+        # configuration with PyYAML, which would read a leading zero as an octal number.
+        new_ebs_mount_dir_permissions="755",
+        new_efs_set_mount_dir_permissions=False,
+        # Remove the permissions of the existing EFS (775): back to the default mode.
+        # With SetPermissions false the mode of the existing FSx Lustre (755) stays as it is.
+        fsx_lustre_set_mount_dir_permissions=False,
         queue_update_strategy="DRAIN",
         login_nodes_count=0,
         login_nodes_pools_count=login_nodes_pools_count,
@@ -1414,6 +1442,26 @@ def test_dynamic_file_systems_update(  # noqa: C901
         file_cache_path,
     )
 
+    logging.info("Checking the permissions of the mount directories of the new storage")
+    _test_mount_dir_permissions(
+        remote_command_executor,
+        {
+            # MountDirPermissions/Permissions: 755
+            new_ebs_mount_dir: "755",
+            # MountDirPermissions/SetPermissions: false, so the root of a new EFS keeps its native mode
+            new_efs_mount_dir: "755",
+            # MountDirPermissions not set
+            new_raid_mount_dir: "1777",
+            new_lustre_mount_dir: "1777",
+            # Set to 775 by the previous update, then removed by this update
+            existing_efs_mount_dir: "1777",
+            # Set to 755 by the previous update, then SetPermissions: false
+            existing_fsx_lustre_mount_dir: "755",
+        },
+    )
+    # Non root users cannot write at the top of these mount directories
+    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_fsx_lustre_mount_dir]
+
     all_mount_dirs_update_2 = remove_none_items(
         [
             new_ebs_mount_dir,
@@ -1442,7 +1490,11 @@ def test_dynamic_file_systems_update(  # noqa: C901
     logging.info("Checking that previously mounted storage is visible on all compute nodes")
     for mount_dir in all_mount_dirs_update_1:
         verify_directory_correctly_shared(
-            remote_command_executor, mount_dir, scheduler_commands, partitions=["queue1", "queue2"]
+            remote_command_executor,
+            mount_dir,
+            scheduler_commands,
+            partitions=["queue1", "queue2"],
+            run_sudo=mount_dir in restricted_mount_dirs,
         )
 
     logging.info("Checking that newly mounted storage is not visible on compute nodes with jobs running (queue1)")
@@ -1458,14 +1510,26 @@ def test_dynamic_file_systems_update(  # noqa: C901
 
     logging.info("Checking that newly mounted storage is visible on replaced compute nodes (queue2)")
     for mount_dir in all_mount_dirs_update_2:
-        verify_directory_correctly_shared(remote_command_executor, mount_dir, scheduler_commands, partitions=["queue2"])
+        verify_directory_correctly_shared(
+            remote_command_executor,
+            mount_dir,
+            scheduler_commands,
+            partitions=["queue2"],
+            run_sudo=mount_dir in restricted_mount_dirs,
+        )
 
     logging.info("Canceling job in queue1 to trigger compute nodes replacement")
     scheduler_commands.cancel_job(queue1_job_id)
 
     logging.info("Checking that newly mounted storage is visible on replaced compute nodes (queue1)")
     for mount_dir in all_mount_dirs_update_2:
-        verify_directory_correctly_shared(remote_command_executor, mount_dir, scheduler_commands, partitions=["queue1"])
+        verify_directory_correctly_shared(
+            remote_command_executor,
+            mount_dir,
+            scheduler_commands,
+            partitions=["queue1"],
+            run_sudo=mount_dir in restricted_mount_dirs,
+        )
 
     # update cluster to remove ebs, raid, efs and fsx with compute fleet stop
     logging.info("Updating the cluster to remove all the shared storage (managed storage will be retained)")
@@ -1772,6 +1836,15 @@ def _test_shared_storages_unmount(
     # check storages are not on compute nodes
     for node_name in node_names:
         _test_directory_not_mounted(remote_command_executor, all_mount_dirs, node_type="compute", node_name=node_name)
+
+
+def _test_mount_dir_permissions(remote_command_executor, expected_modes):
+    """Check the mode of the mount directories on the head node."""
+    for mount_dir, expected_mode in expected_modes.items():
+        if not mount_dir:
+            continue
+        mode = remote_command_executor.run_remote_command(f"stat -c %a {mount_dir}").stdout.strip()
+        assert_that(mode).described_as(f"Mode of {mount_dir}").is_equal_to(expected_mode)
 
 
 def _test_shared_storages_mount_on_headnode(
