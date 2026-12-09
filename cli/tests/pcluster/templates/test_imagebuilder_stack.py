@@ -9,6 +9,9 @@
 # OR CONDITIONS OF ANY KIND, express or implied. See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
+import re
+
 import pytest
 from assertpy import assert_that
 
@@ -2754,3 +2757,69 @@ def _lambda_functions_vpc_config_with_camel_cased_keys(resource):
 )
 def test_parse_bucket_url(url, expect_output):
     assert_that(parse_bucket_url(url)).is_equal_to(expect_output)
+
+
+def _load_parallelcluster_component_steps():
+    component_path = os.path.join(os.path.dirname(utils.__file__), "resources", "imagebuilder", "parallelcluster.yaml")
+    component = utils.load_yaml_dict(component_path)
+    build_phase = next(phase for phase in component["phases"] if phase["name"] == "build")
+    return {step["name"]: (index, step) for index, step in enumerate(build_phase["steps"])}
+
+
+def _get_step_script(step):
+    return "\n".join(step["inputs"]["commands"]) if step["action"] == "ExecuteBash" else ""
+
+
+def test_parallelcluster_component_runs_pre_install_before_installing_packages():
+    """The pre_install recipe must set up the proxy before the first step installing packages (PinVersion)."""
+    steps = _load_parallelcluster_component_steps()
+    proxy_env_file = "/opt/parallelcluster/scripts/pcluster_proxy_env.sh"
+
+    assert_that([name for name, _ in sorted(steps.items(), key=lambda item: item[1][0])]).is_equal_to(
+        [
+            "OperatingSystemName",
+            "DisableBackgroundUpdates",
+            "SystemInfo",
+            "InstallCincAndCookbooks",
+            "CreateChefFiles",
+            "PreInstall",
+            "PinVersion",
+            "ConfigureSystem",
+            "RebootStep",
+            "InstallPClusterPackages",
+            "RemoveKernelPinAndCleanup",
+        ]
+    )
+
+    # Every step after SystemInfo sources system_info, which sources the proxy env file written by pre_install
+    assert_that(_get_step_script(steps["SystemInfo"][1])).contains(
+        f"echo '[ ! -f {proxy_env_file} ] || . {proxy_env_file}' >> /opt/parallelcluster/system_info"
+    )
+    for name, (index, step) in steps.items():
+        if index > steps["PreInstall"][0] and step["action"] == "ExecuteBash":
+            assert_that(_get_step_script(step)).described_as(name).contains(". /opt/parallelcluster/system_info")
+    assert_that(_get_step_script(steps["PreInstall"][1])).contains(
+        "--json-attributes /etc/parallelcluster/image_dna.json "
+        "--override-runlist aws-parallelcluster-entrypoints::pre_install"
+    )
+
+    # No package is installed before the proxy is set up
+    package_manager = re.compile(r"\b(yum|dnf|apt-get|apt) ")
+    for name, (index, step) in steps.items():
+        if index < steps["PreInstall"][0]:
+            assert_that(package_manager.search(_get_step_script(step))).described_as(name).is_none()
+
+    configure_system_script = _get_step_script(steps["ConfigureSystem"][1])
+    assert_that(configure_system_script).contains("yum -y upgrade ca-certificates")
+    assert_that(configure_system_script).contains("apt-get -y --only-upgrade install ca-certificates")
+
+    # A mismatched custom cookbook must fail before running pre_install
+    assert_that(_get_step_script(steps["InstallCincAndCookbooks"][1])).contains("ACTUAL_COOKBOOK_VER")
+    assert_that(_get_step_script(steps["InstallPClusterPackages"][1])).does_not_contain("ACTUAL_COOKBOOK_VER")
+
+    assert_that(_get_step_script(steps["RemoveKernelPinAndCleanup"][1])).contains(f"rm -f {proxy_env_file}")
+
+    # Custom URLs can be long presigned URLs: substitute each once to keep the component under 16000 chars
+    component = "\n".join(_get_step_script(step) for _, step in steps.values())
+    for param in ("CfnParamChefCookbook", "CfnParamCincInstaller"):
+        assert_that(component.count("${" + param + "}")).described_as(param).is_equal_to(1)

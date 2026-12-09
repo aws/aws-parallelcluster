@@ -67,11 +67,11 @@ phases:
               
               # Set URLs
               COOKBOOK_NAME="aws-parallelcluster-cookbook-${CfnParamCookbookVersion}"
-              COOKBOOK_URL="https://${AWS::Region}-aws-parallelcluster.s3.${AWS::Region}.${AWS::URLSuffix}/parallelcluster/${CfnParamCookbookVersion}/cookbooks/${!COOKBOOK_NAME}.tgz"
-              [ -n "${CfnParamChefCookbook}" ] && COOKBOOK_URL="${CfnParamChefCookbook}"
+              COOKBOOK_URL="${CfnParamChefCookbook}"
+              [ -n "$COOKBOOK_URL" ] || COOKBOOK_URL="https://${AWS::Region}-aws-parallelcluster.s3.${AWS::Region}.${AWS::URLSuffix}/parallelcluster/${CfnParamCookbookVersion}/cookbooks/${!COOKBOOK_NAME}.tgz"
               
-              CINC_URL="https://${AWS::Region}-aws-parallelcluster.s3.${AWS::Region}.${AWS::URLSuffix}/archives/cinc/cinc-install-1.4.0.sh"
-              [ -n "${CfnParamCincInstaller}" ] && CINC_URL="${CfnParamCincInstaller}"
+              CINC_URL="${CfnParamCincInstaller}"
+              [ -n "$CINC_URL" ] || CINC_URL="https://${AWS::Region}-aws-parallelcluster.s3.${AWS::Region}.${AWS::URLSuffix}/archives/cinc/cinc-install-1.4.0.sh"
               
               if [[ $OS == alinux2023 && $(uname -r) == 6.12.* ]]; then
                 KERNEL_PACKAGES_PREFIX="kernel6.12"
@@ -89,6 +89,74 @@ phases:
               echo "CINC_URL='$CINC_URL'" >> /opt/parallelcluster/system_info
               echo "COOKBOOK_NAME='$COOKBOOK_NAME'" >> /opt/parallelcluster/system_info
               echo "KERNEL_PACKAGES_PREFIX='$KERNEL_PACKAGES_PREFIX'" >> /opt/parallelcluster/system_info
+              echo '[ ! -f /opt/parallelcluster/scripts/pcluster_proxy_env.sh ] || . /opt/parallelcluster/scripts/pcluster_proxy_env.sh' >> /opt/parallelcluster/system_info
+
+      # Install Cinc and setup cookbooks
+      - name: InstallCincAndCookbooks
+        action: ExecuteBash
+        inputs:
+          commands:
+            - |
+              set -euxo pipefail
+              . /opt/parallelcluster/system_info
+              
+              # Install Cinc
+              [[ $PLATFORM == RHEL ]] && CA_CERTS_FILE=/etc/ssl/certs/ca-bundle.crt || CA_CERTS_FILE=/etc/ssl/certs/ca-certificates.crt
+              
+              # COOKBOOK_PACKAGES_VERSIONS["chef"] unless DevSettings overrides it (see imagebuilder_stack.py).
+              ChefVersion="${CfnParamCincVersion}"
+              
+              curl --retry 3 -L $CINC_URL | bash -s -- -v $ChefVersion
+              
+              [[ -e $CA_CERTS_FILE ]] && {
+                mkdir -p /opt/cinc/embedded/ssl/certs
+                ln -sf ${!CA_CERTS_FILE} /opt/cinc/embedded/ssl/certs/cacert.pem
+              }
+              
+              # Download cookbook
+              mkdir -p /etc/chef
+              chown -R root:root /etc/chef
+              delays=(1 2 4 8 16 32 64 128 256)
+              for i in {0..8}; do
+                HTTP_CODE=$(curl -sS -L -w '%{http_code}' -o /etc/chef/aws-parallelcluster-cookbook.tgz "$COOKBOOK_URL") || true
+                if [[ "$HTTP_CODE" == 200 ]]; then
+                  echo "Cookbook download succeeded (HTTP $HTTP_CODE)"
+                  break
+                fi
+                echo "Cookbook download attempt $((i+1)) failed with HTTP $HTTP_CODE. Response body:"
+                cat /etc/chef/aws-parallelcluster-cookbook.tgz 2>/dev/null || true
+                echo ""
+                sleep ${!delays[$i]}
+              done
+              [[ "$HTTP_CODE" == 200 ]] || { echo "Cookbook download failed after ${!#delays[@]} attempts: $COOKBOOK_URL"; exit {{ FailExitCode }}; }
+              
+              tar -xzf /etc/chef/aws-parallelcluster-cookbook.tgz -C /etc/chef --strip-components 1
+              rm -f /etc/chef/aws-parallelcluster-cookbook.tgz
+
+              # Validate cookbook version matches expected ParallelCluster version
+              ACTUAL_COOKBOOK_VER=$(awk -F\' '/^version/{print $2}' /etc/chef/cookbooks/aws-parallelcluster-entrypoints/metadata.rb)
+              [ "${!ACTUAL_COOKBOOK_VER}" = "${CfnParamCookbookVersion}" ] || { echo "Cookbook version mismatch: expected ${CfnParamCookbookVersion}, found ${!ACTUAL_COOKBOOK_VER}"; exit 1; }
+
+      - name: CreateChefFiles
+        action: CreateFile
+        inputs:
+          - path: /etc/chef/client.rb
+            content: |
+              cookbook_path ['/etc/chef/cookbooks']
+            overwrite: true
+          - path: /etc/parallelcluster/image_dna.json
+            content: |
+              ${CfnParamChefDnaJson}
+            overwrite: true
+
+      # Validate the OS and set up the proxy (persisted to a file sourced by system_info) before installing packages
+      - name: PreInstall
+        action: ExecuteBash
+        inputs:
+          commands:
+            - |
+              set -euxo pipefail
+              cinc-client --local-mode --config /etc/chef/client.rb --log_level info --force-formatter --no-color --chef-zero-port 8889 --json-attributes /etc/parallelcluster/image_dna.json --override-runlist aws-parallelcluster-entrypoints::pre_install
 
       - name: PinVersion
         action: ExecuteBash
@@ -170,10 +238,12 @@ phases:
                 yum -y install wget jq
                 # Do not install curl on al2023 since curl-minimal-8.5.0-1.amzn2023* is already shipped and conflicts.
                 [[ $OS == alinux2023 ]] || yum -y install curl
+                yum -y upgrade ca-certificates
               else
                 apt-get clean
                 apt-get -y update
                 apt-get -y install build-essential curl wget jq
+                apt-get -y --only-upgrade install ca-certificates
               fi
 
       - name: RebootStep
@@ -183,68 +253,6 @@ phases:
         inputs:
           delaySeconds: 10
 
-      # Install Cinc and setup cookbooks
-      - name: InstallCincAndCookbooks
-        action: ExecuteBash
-        inputs:
-          commands:
-            - |
-              set -euxo pipefail
-              . /opt/parallelcluster/system_info
-              echo "Kernel version after reboot is $(uname -a)"
-              
-              # Update CA certificates and install Cinc
-              if [[ ${!PLATFORM} == RHEL ]]; then
-                CA_CERTS_FILE=/etc/ssl/certs/ca-bundle.crt
-                yum -y upgrade ca-certificates
-              elif [[ ${!PLATFORM} == DEBIAN ]]; then
-                CA_CERTS_FILE=/etc/ssl/certs/ca-certificates.crt
-                apt-get -y --only-upgrade install ca-certificates
-              fi
-              
-              OS="{{ build.OperatingSystemName.outputs.stdout }}"
-              # COOKBOOK_PACKAGES_VERSIONS["chef"] unless DevSettings overrides it (see imagebuilder_stack.py).
-              ChefVersion="${CfnParamCincVersion}"
-              
-              curl --retry 3 -L $CINC_URL | bash -s -- -v $ChefVersion
-              
-              [[ -e $CA_CERTS_FILE ]] && {
-                mkdir -p /opt/cinc/embedded/ssl/certs
-                ln -sf ${!CA_CERTS_FILE} /opt/cinc/embedded/ssl/certs/cacert.pem
-              }
-              
-              # Download cookbook
-              mkdir -p /etc/chef
-              chown -R root:root /etc/chef
-              delays=(1 2 4 8 16 32 64 128 256)
-              for i in {0..8}; do
-                HTTP_CODE=$(curl -sS -L -w '%{http_code}' -o /etc/chef/aws-parallelcluster-cookbook.tgz "$COOKBOOK_URL") || true
-                if [[ "$HTTP_CODE" == 200 ]]; then
-                  echo "Cookbook download succeeded (HTTP $HTTP_CODE)"
-                  break
-                fi
-                echo "Cookbook download attempt $((i+1)) failed with HTTP $HTTP_CODE. Response body:"
-                cat /etc/chef/aws-parallelcluster-cookbook.tgz 2>/dev/null || true
-                echo ""
-                sleep ${!delays[$i]}
-              done
-              [[ "$HTTP_CODE" == 200 ]] || { echo "Cookbook download failed after ${!#delays[@]} attempts: $COOKBOOK_URL"; exit {{ FailExitCode }}; }
-              
-              tar -xzf /etc/chef/aws-parallelcluster-cookbook.tgz -C /etc/chef --strip-components 1
-              rm -f /etc/chef/aws-parallelcluster-cookbook.tgz
-
-      - name: CreateChefFiles
-        action: CreateFile
-        inputs:
-          - path: /etc/chef/client.rb
-            content: |
-              cookbook_path ['/etc/chef/cookbooks']
-            overwrite: true
-          - path: /etc/parallelcluster/image_dna.json
-            content: |
-              ${CfnParamChefDnaJson}
-            overwrite: true
-
       - name: InstallPClusterPackages
         action: ExecuteBash
         inputs:
@@ -252,10 +260,7 @@ phases:
             - |
               set -euxo pipefail
               . /opt/parallelcluster/system_info
-
-              # Validate cookbook version matches expected ParallelCluster version
-              ACTUAL_COOKBOOK_VER=$(awk -F\' '/^version/{print $2}' /etc/chef/cookbooks/aws-parallelcluster-entrypoints/metadata.rb)
-              [ "${!ACTUAL_COOKBOOK_VER}" = "${CfnParamCookbookVersion}" ] || { echo "Cookbook version mismatch: expected ${CfnParamCookbookVersion}, found ${!ACTUAL_COOKBOOK_VER}"; exit 1; }
+              echo "Kernel version after reboot is $(uname -a)"
 
               echo "Calling chef-client with /etc/parallelcluster/image_dna.json"
               cat /etc/parallelcluster/image_dna.json
@@ -295,4 +300,5 @@ phases:
               
               # Final cleanup
               rm -f /opt/parallelcluster/system_info
+              rm -f /opt/parallelcluster/scripts/pcluster_proxy_env.sh
               /usr/local/sbin/ami_cleanup.sh "${CfnParamIsOfficialAmiBuild}"
