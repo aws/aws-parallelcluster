@@ -54,6 +54,7 @@ def run_individual_osu_benchmark(  # noqa C901
     rendered_template_path=None,
     timeout=None,
     repetitions=1,
+    other_options=None,
 ):
     """
     Run the given OSU benchmark.
@@ -74,6 +75,7 @@ def run_individual_osu_benchmark(  # noqa C901
     :param timeout: int, maximum number of minutes to wait for job to complete
     :param repetitions: int, how many times to run the benchmark inside the same job. The caller reduces the
                         repetitions to their median per packet size
+    :param other_options: string, extra sbatch options, for example --exclude to keep a degraded node out of the job
     :return: string, stdout of the benchmark job
     """
     logging.info(f"Running OSU benchmark {OSU_BENCHMARK_VERSION}: {benchmark_name} for {mpi_version}")
@@ -103,10 +105,16 @@ def run_individual_osu_benchmark(  # noqa C901
     def submit_job():
         if partition:
             result = scheduler_commands.submit_script(
-                str(submission_script), slots=slots, partition=partition, nodes=num_instances
+                str(submission_script),
+                slots=slots,
+                partition=partition,
+                nodes=num_instances,
+                other_options=other_options,
             )
         else:
-            result = scheduler_commands.submit_script(str(submission_script), slots=slots, nodes=num_instances)
+            result = scheduler_commands.submit_script(
+                str(submission_script), slots=slots, nodes=num_instances, other_options=other_options
+            )
         return scheduler_commands.assert_job_submitted(result.stdout)
 
     job_id = submit_job()
