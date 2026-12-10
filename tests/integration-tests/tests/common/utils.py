@@ -211,6 +211,22 @@ AMI_TYPE_DICT = {
 }
 
 
+def _without_build_override_amis(images, ami_type, filters):
+    """Drop the pcluster AMIs built with build overrides, unless the search is pinned to a cookbook ref.
+
+    AMIs built with build overrides (e.g. the dependency pipeline's AMIs with dependencies from its test bucket) are
+    not the branch's AMIs; build_second_stage skips them too. A search pinned to a cookbook ref keeps them: that is
+    how the dependency pipeline's tests find the AMIs it built.
+    """
+    if ami_type != "pcluster" or any(f["Name"] == "tag:build:parallelcluster:cookbook_ref" for f in filters):
+        return images
+    return [
+        image
+        for image in images
+        if not any(tag["Key"] == "build:parallelcluster:build_overrides" for tag in image.get("Tags", []))
+    ]
+
+
 def retrieve_latest_ami(
     region,
     os,
@@ -263,6 +279,7 @@ def retrieve_latest_ami(
         images = []
         for page in page_iterator:
             images.extend(page["Images"])
+        images = _without_build_override_amis(images, ami_type, additional_filters)
         image = _select_latest_image(images)
         image_id = image["ImageId"]
         image_name = image["Name"]
