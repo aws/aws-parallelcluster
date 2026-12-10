@@ -45,8 +45,7 @@ CONFIRMATION_REPETITIONS = 2
 # and a single slow node found that way is excluded so that the spare takes its place.
 SPARE_NODES = 1
 
-# A node pair is a suspect when its bandwidth is this fraction below the median of all the pairs.
-# On a healthy 32-node c5n.18xlarge cluster the slowest of the 16 pairs was 0.1% below the median.
+# A node pair is a suspect when its bandwidth is this fraction (10%) below the median of all the pairs.
 SLOW_PAIR_THRESHOLD = 0.1
 
 # Minutes to wait for a single node pair measurement. It took about 6 minutes on c5n.18xlarge: a pair
@@ -98,7 +97,7 @@ def test_osu(
             pytest.skip(message)
 
     # Only small placement-group clusters get a spare: they run the all-to-all, which a single slow node
-    # hurts the most, and their capacity reservation has room for it.
+    # hurts the most, and a single spare is cheap next to their size.
     spare_nodes = SPARE_NODES if placement_group_enabled and max_queue_size < 40 else 0
 
     slots_per_instance = fetch_instance_slots(region, instance, multithreading_disabled=True)
@@ -300,7 +299,9 @@ class _NodeExclusion:
     """Track the nodes found degraded, so that every later benchmark of the run keeps them out of its jobs.
 
     Each excluded node uses up one spare: without a spare the remaining nodes are too few to run the
-    benchmarks at the size the baseline was taken at.
+    benchmarks at the size the baseline was taken at. The search for degraded nodes runs at most once per
+    run: every job runs on nearly the same nodes, so a search that excluded nothing would most likely find
+    the same again, and measuring the pairs on every failing benchmark would only make the run longer.
     """
 
     def __init__(
@@ -324,6 +325,7 @@ class _NodeExclusion:
         self._slots_per_instance = slots_per_instance
         self._partition = partition
         self._excluded = []
+        self._searched = False
         self._report = ""
 
     def sbatch_options(self):
@@ -337,8 +339,9 @@ class _NodeExclusion:
         shared such as a switch: then nothing is excluded and the benchmark fails as it would without a spare.
         Return whether a node was excluded, in which case the benchmark has to be measured again.
         """
-        if len(self._excluded) >= self._spare_nodes:
+        if self._searched or len(self._excluded) >= self._spare_nodes:
             return False
+        self._searched = True
         logging.info(f"{benchmark} still exceeds the baseline, looking for a degraded node")
         degraded_nodes, unexplained_pairs = _find_degraded_nodes(
             self._scheduler_commands.get_job_nodes(job_id),
