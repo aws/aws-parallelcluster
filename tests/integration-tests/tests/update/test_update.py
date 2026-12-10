@@ -1269,9 +1269,10 @@ def test_dynamic_file_systems_update(  # noqa: C901
         output_file="pcluster.config.update_login_fleet_stop.yaml",
         existing_efs_mount_dir=existing_efs_mount_dir,
         # Change the permissions of storage mounted by the previous update (1777 so far): the head node changes the
-        # mode without mounting the storage again.
+        # mode without mounting the storage again. FSx Lustre stays writable by all users: check_fsx writes at the top
+        # of its mount dir as the default user to test the export to S3.
         existing_efs_mount_dir_permissions="775",
-        fsx_lustre_mount_dir_permissions="755",
+        fsx_lustre_mount_dir_permissions="777",
         fsx_lustre_mount_dir=existing_fsx_lustre_mount_dir,
         fsx_ontap_mount_dir=existing_fsx_ontap_mount_dir,
         fsx_open_zfs_mount_dir=existing_fsx_open_zfs_mount_dir,
@@ -1296,7 +1297,7 @@ def test_dynamic_file_systems_update(  # noqa: C901
 
     logging.info("Checking the permissions of the mounted storage changed without mounting it again")
     _test_mount_dir_permissions(
-        remote_command_executor, {existing_efs_mount_dir: "775", existing_fsx_lustre_mount_dir: "755"}
+        remote_command_executor, {existing_efs_mount_dir: "775", existing_fsx_lustre_mount_dir: "777"}
     )
     assert_no_msg_in_logs(
         remote_command_executor,
@@ -1351,7 +1352,7 @@ def test_dynamic_file_systems_update(  # noqa: C901
         new_ebs_mount_dir_permissions="755",
         new_efs_set_mount_dir_permissions=False,
         # Remove the permissions of the existing EFS (775): back to the default mode.
-        # With SetPermissions false the mode of the existing FSx Lustre (755) stays as it is.
+        # With SetPermissions false the mode of the existing FSx Lustre (777) stays as it is.
         fsx_lustre_set_mount_dir_permissions=False,
         queue_update_strategy="DRAIN",
         login_nodes_count=0,
@@ -1455,12 +1456,12 @@ def test_dynamic_file_systems_update(  # noqa: C901
             new_lustre_mount_dir: "1777",
             # Set to 775 by the previous update, then removed by this update
             existing_efs_mount_dir: "1777",
-            # Set to 755 by the previous update, then SetPermissions: false
-            existing_fsx_lustre_mount_dir: "755",
+            # Set to 777 by the previous update, then SetPermissions: false
+            existing_fsx_lustre_mount_dir: "777",
         },
     )
     # Non root users cannot write at the top of these mount directories
-    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_fsx_lustre_mount_dir]
+    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir]
 
     all_mount_dirs_update_2 = remove_none_items(
         [
