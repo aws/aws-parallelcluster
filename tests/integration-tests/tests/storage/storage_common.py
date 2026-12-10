@@ -460,6 +460,7 @@ def check_fsx(
     headnode_only=False,
     file_cache_path=None,
     run_sudo=False,
+    restricted_mount_dirs=None,
 ):
     remote_command_executor = RemoteCommandExecutor(cluster)
     scheduler_commands = scheduler_commands_factory(remote_command_executor)
@@ -497,9 +498,13 @@ def check_fsx(
                     region=region,
                 )
                 if bucket_name:
+                    # Non root users cannot write at the top of restricted mount directories
+                    write_sudo = mount_dir in (restricted_mount_dirs or [])
                     _test_import_path(remote_command_executor, mount_dir)
-                    _test_export_path(remote_command_executor, mount_dir, bucket_name, region)
-                    _test_data_repository_task(remote_command_executor, mount_dir, bucket_name, fsx_id, region)
+                    _test_export_path(remote_command_executor, mount_dir, bucket_name, region, run_sudo=write_sudo)
+                    _test_data_repository_task(
+                        remote_command_executor, mount_dir, bucket_name, fsx_id, region, run_sudo=write_sudo
+                    )
         elif file_system_type == "OPENZFS":
             assert_fsx_open_zfs_correctly_mounted(remote_command_executor, mount_dir, fsx_id)
         elif file_system_type == "ONTAP":
@@ -665,13 +670,16 @@ def poll_on_data_export(task, fsx):
     return fsx.describe_data_repository_tasks(TaskIds=[task.get("TaskId")]).get("DataRepositoryTasks")[0]
 
 
-def _test_data_repository_task(remote_command_executor, mount_dir, bucket_name, fsx_fs_id, region):
+def _test_data_repository_task(remote_command_executor, mount_dir, bucket_name, fsx_fs_id, region, run_sudo=False):
     logging.info("Testing fsx lustre data repository task")
     file_name = f"file_to_export-{datetime.now().strftime('%Y-%m-%dT%H-%M-%S')}"
     file_contents = "Exported by FSx Lustre"
     remote_command_executor.run_remote_command(
-        "echo '{file_contents}' > {mount_dir}/{file_name}".format(
-            file_contents=file_contents, mount_dir=mount_dir, file_name=file_name
+        "echo '{file_contents}' {redirect} {mount_dir}/{file_name}".format(
+            file_contents=file_contents,
+            redirect="| sudo tee" if run_sudo else ">",
+            mount_dir=mount_dir,
+            file_name=file_name,
         )
     )
 
@@ -714,7 +722,7 @@ def _test_data_repository_task(remote_command_executor, mount_dir, bucket_name, 
     assert_that(file_permissions).is_equal_to("0100777")
 
 
-def _test_export_path(remote_command_executor, mount_dir, bucket_name, region, file_cache_path=None):
+def _test_export_path(remote_command_executor, mount_dir, bucket_name, region, file_cache_path=None, run_sudo=False):
     logging.info("Testing fsx lustre export path")
     file_name = f"file_to_export-{datetime.now().strftime('%Y-%m-%dT%H-%M-%S')}"
     if file_cache_path:
@@ -757,7 +765,8 @@ def _test_export_path(remote_command_executor, mount_dir, bucket_name, region, f
 
     else:
         remote_command_executor.run_remote_command(
-            "echo 'Exported by FSx Lustre' > {mount_dir}/{file_name}".format(
+            "echo 'Exported by FSx Lustre' {redirect} {mount_dir}/{file_name}".format(
+                redirect="| sudo tee" if run_sudo else ">",
                 mount_dir=mount_dir,
                 file_name=file_name,
             )

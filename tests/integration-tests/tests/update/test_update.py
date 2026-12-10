@@ -1428,6 +1428,9 @@ def test_dynamic_file_systems_update(  # noqa: C901
         scheduler_commands, queue2_nodes, expected_states=["idle", "drained", "idle%", "drained*", "draining", "idle~"]
     )
 
+    # Non root users cannot write at the top of these mount directories
+    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_fsx_lustre_mount_dir]
+
     logging.info("Checking that shared storage is visible on the head node")
     _test_shared_storages_mount_on_headnode(
         remote_command_executor,
@@ -1440,6 +1443,7 @@ def test_dynamic_file_systems_update(  # noqa: C901
         efs_mount_dirs,
         fsx_mount_dirs,
         file_cache_path,
+        restricted_mount_dirs=restricted_mount_dirs,
     )
 
     logging.info("Checking the permissions of the mount directories of the new storage")
@@ -1459,8 +1463,6 @@ def test_dynamic_file_systems_update(  # noqa: C901
             existing_fsx_lustre_mount_dir: "755",
         },
     )
-    # Non root users cannot write at the top of these mount directories
-    restricted_mount_dirs = [new_ebs_mount_dir, new_efs_mount_dir, existing_fsx_lustre_mount_dir]
 
     all_mount_dirs_update_2 = remove_none_items(
         [
@@ -1858,6 +1860,7 @@ def _test_shared_storages_mount_on_headnode(
     efs_mount_dirs,
     fsx_mount_dirs,
     file_cache_path,
+    restricted_mount_dirs=None,
 ):
     """Check storages are mounted on headnode."""
     # ebs
@@ -1882,6 +1885,7 @@ def _test_shared_storages_mount_on_headnode(
             bucket_name,
             headnode_only=True,
             file_cache_path=file_cache_path,
+            restricted_mount_dirs=restricted_mount_dirs,
         )
 
 
