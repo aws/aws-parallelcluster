@@ -33,6 +33,7 @@ from pcluster.aws.common import get_region
 from pcluster.config.common import BaseTag
 from pcluster.config.imagebuilder_config import ImageBuilderConfig, ImageBuilderExtraChefAttributes, Volume
 from pcluster.constants import (
+    COOKBOOK_PACKAGES_VERSIONS,
     IAM_ROLE_PATH,
     IMAGEBUILDER_RESOURCE_NAME_PREFIX,
     PCLUSTER_IMAGE_BUILD_LOG_TAG,
@@ -192,10 +193,12 @@ class ImageBuilderCdkStack(Stack):
             self, "CfnParamCincInstaller", type="String", default=custom_cinc_installer_url, description="CincInstaller"
         )
 
+        # One Cinc version for the CLI: constants.py (kept equal to the cookbook dependencies.yaml by the
+        # dependency bot), unless DevSettings overrides it.
         custom_cinc_version = (
             self.config.dev_settings.cinc_version
             if self.config.dev_settings and self.config.dev_settings.cinc_version
-            else ""
+            else COOKBOOK_PACKAGES_VERSIONS["chef"]
         )
         CfnParameter(self, "CfnParamCincVersion", type="String", default=custom_cinc_version, description="CincVersion")
 

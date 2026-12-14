@@ -14,6 +14,7 @@ from assertpy import assert_that
 
 import pcluster.utils as utils
 from pcluster.aws.aws_resources import ImageInfo
+from pcluster.constants import COOKBOOK_PACKAGES_VERSIONS
 from pcluster.templates.cdk_builder import CDKTemplateBuilder
 from pcluster.templates.imagebuilder_stack import parse_bucket_url
 from tests.pcluster.aws.dummy_aws_api import mock_aws_api
@@ -717,6 +718,41 @@ def test_imagebuilder_parameters_and_resources(mocker, resource, response, expec
     # TODO assert content of the template by matching expected template, re-enable it after refactoring
     _test_parameters(generated_template.get("Parameters"), expected_template.get("Parameters"))
     _test_resources(generated_template.get("Resources"), expected_template.get("Resources"))
+
+
+@pytest.mark.parametrize(
+    "dev_settings, expected_cinc_version",
+    [
+        pytest.param(None, COOKBOOK_PACKAGES_VERSIONS["chef"], id="default: the CLI Cinc version"),
+        pytest.param({"cli_attribute_overrides": '{"cinc_version": "18.8.54"}'}, "18.8.54", id="DevSettings override"),
+    ],
+)
+def test_imagebuilder_cinc_version_parameter(mocker, dev_settings, expected_cinc_version):
+    mock_aws_api(mocker)
+    mocker.patch("pcluster.imagebuilder_utils.get_ami_id", return_value="ami-0185634c5a8a37250")
+    mocker.patch(
+        "pcluster.aws.ec2.Ec2Client.describe_image",
+        return_value=ImageInfo(
+            {"Architecture": "x86_64", "BlockDeviceMappings": [{"DeviceName": "/dev/xvda", "Ebs": {"VolumeSize": 50}}]}
+        ),
+    )
+    mock_bucket(mocker)
+    imagebuilder = {
+        "build": {
+            "parent_image": "arn:aws:imagebuilder:us-east-1:aws:image/amazon-linux-2-x86/x.x.x",
+            "instance_type": "c5.xlarge",
+        },
+    }
+    if dev_settings:
+        imagebuilder["dev_settings"] = dev_settings
+
+    generated_template = CDKTemplateBuilder().build_imagebuilder_template(
+        imagebuilder_factory({"imagebuilder": imagebuilder}).get("imagebuilder"),
+        "Pcluster",
+        dummy_imagebuilder_bucket(),
+    )
+
+    assert_that(generated_template["Parameters"]["CfnParamCincVersion"]["Default"]).is_equal_to(expected_cinc_version)
 
 
 def _test_parameters(generated_parameters, expected_parameters):

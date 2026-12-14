@@ -21,6 +21,53 @@ MIN_SLURM_RECONFIGURE_TIMEOUT = 300
 
 CLI_ATTRIBUTE_OVERRIDES_PATH = "DevSettings/CliAttributeOverrides"
 
+# Dependency attributes the cookbook removed when it moved versions, files and checksums to its dependencies.yaml.
+# Each now belongs to the entry cluster.<name>, overridden with its version and files.
+# cluster.slurm.base_url is not in the list: it stays for builds of a Slurm commit or branch.
+REMOVED_DEPENDENCY_ATTRIBUTES = {
+    "cluster.efa.sha256": "efa",
+    "cluster.efs.version": "efs_utils",
+    "cluster.armpl.base_url": "armpl",
+    "cluster.stunnel.sha256": "stunnel",
+    "cluster.stunnel.base_url": "stunnel",
+    "cluster.enroot.base_url": "enroot",
+    "cluster.enroot.caps_base_url": "enroot",
+    "cluster.nvidia.driver_version": "nvidia_driver",
+    "cluster.nvidia.driver_base_url": "nvidia_driver",
+    "cluster.nvidia.dcgm_version": "dcgm",
+    "cluster.nvidia.dcgm_base_url": "dcgm",
+    "cluster.nvidia.cuda.version": "cuda",
+    "cluster.nvidia.cuda.base_url": "cuda",
+    "cluster.nvidia.cuda.driver_version_suffix": "cuda",
+    "cluster.nvidia.cuda.samples_base_url": "cuda_samples",
+    "cluster.nvidia.gdrcopy.version": "gdrcopy",
+    "cluster.nvidia.gdrcopy.sha256": "gdrcopy",
+    "cluster.nvidia.gdrcopy.base_url": "gdrcopy",
+    "cluster.dcv.base_url": "dcv",
+    "cluster.dcv.server.version": "dcv",
+    "cluster.dcv.xdcv.version": "dcv",
+    "cluster.dcv.gl.version": "dcv",
+    "cluster.dcv.web_viewer.version": "dcv",
+    "cluster.intelmpi.version": "intel_mpi",
+    "cluster.intelmpi.full_version": "intel_mpi",
+    "cluster.intelmpi.base_url": "intel_mpi",
+    "cluster.python-version": "python",
+    "cluster.install_python_from_internet": "python",
+    "cluster.pmix.sha256": "pmix",
+    "cluster.pmix.base_url": "pmix",
+    "cluster.pyxis.base_url": "pyxis",
+    "cluster.http_parser.base_url": "http_parser",
+    "cluster.slurm.sha256": "slurm",
+    "cluster.munge.munge_version": "munge",
+    "cluster.munge.sha256": "munge",
+    "cluster.munge.base_url": "munge",
+    "cluster.jwt.version": "libjwt",
+    "cluster.jwt.sha256": "libjwt",
+    "cluster.jwt.base_url": "libjwt",
+    "cluster.mysql.source_version": "mysql",
+    "cluster.mysql.base_url": "mysql",
+}
+
 
 class CliAttributeOverridesValidator(Validator):
     """Validate DevSettings/CliAttributeOverrides is a well-formed JSON object."""
@@ -57,9 +104,26 @@ class ExtraChefAttributesValidator(Validator):
             return
 
         attrs = json.loads(extra_chef_attributes)
+        self._validate_removed_dependency_attributes(attrs)
         self._validate_slurm_reconfigure_timeout(attrs)
         self._validate_cluster_readiness_check_enabled(attrs)
         self._validate_cluster_readiness_check_ignore_failure(attrs)
+
+    def _validate_removed_dependency_attributes(self, extra_chef_attributes: dict = None):
+        """Fail on dependency attributes the cookbook no longer reads, naming the entry that replaces them.
+
+        Without this check the cookbook would ignore them and install its default versions.
+
+        Args:
+            extra_chef_attributes: Dictionary of Chef attributes to validate.
+        """
+        for attribute, entry in REMOVED_DEPENDENCY_ATTRIBUTES.items():
+            if dig(extra_chef_attributes, *attribute.split(".")) is not None:
+                self._add_failure(
+                    f"Invalid value in {EXTRA_CHEF_ATTRIBUTES_PATH}: attribute '{attribute}' was removed: "
+                    f"override 'cluster.{entry}' with its version and files instead.",
+                    FailureLevel.ERROR,
+                )
 
     def _validate_cluster_readiness_check_enabled(self, extra_chef_attributes: dict = None):
         """Validate attribute cluster.cluster_readiness_check_enabled.

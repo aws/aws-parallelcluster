@@ -261,3 +261,58 @@ def test_cli_attribute_overrides_validator(cli_attribute_overrides, expected_mes
     assert_failure_messages(actual_failures, expected_message)
     if expected_failure_level:
         assert_failure_level(actual_failures, expected_failure_level)
+
+
+@pytest.mark.parametrize(
+    "extra_chef_attributes, expected_message",
+    [
+        pytest.param(
+            '{"cluster": {"nvidia": {"enabled": "yes", "driver_version": "595.112.07"}}}',
+            "Invalid value in DevSettings/Cookbook/ExtraChefAttributes: attribute 'cluster.nvidia.driver_version' "
+            "was removed: override 'cluster.nvidia_driver' with its version and files instead.",
+            id="nvidia driver version",
+        ),
+        pytest.param(
+            '{"cluster": {"nvidia": {"cuda": {"version": "13.2.2"}}}}',
+            "attribute 'cluster.nvidia.cuda.version' was removed: override 'cluster.cuda' with its version and files",
+            id="nested cuda version",
+        ),
+        pytest.param(
+            '{"cluster": {"munge": {"munge_version": "0.5.18"}}}',
+            "attribute 'cluster.munge.munge_version' was removed: override 'cluster.munge'",
+            id="munge version",
+        ),
+        pytest.param(
+            '{"cluster": {"python-version": "3.14.10"}}',
+            "attribute 'cluster.python-version' was removed: override 'cluster.python'",
+            id="python version",
+        ),
+        pytest.param(
+            '{"cluster": {"install_python_from_internet": true}}',
+            "attribute 'cluster.install_python_from_internet' was removed: override 'cluster.python'",
+            id="install_python_from_internet",
+        ),
+        pytest.param(
+            '{"cluster": {"efs": {"version": "3.4.0", "skip_install": false}}}',
+            "attribute 'cluster.efs.version' was removed: override 'cluster.efs_utils'",
+            id="efs version (the entry is efs_utils)",
+        ),
+        pytest.param(
+            '{"cluster": {"nvidia": {"enabled": "yes"}, "nvidia_driver": {"version": "595.112.13", '
+            '"files": [{"download_url": "https://host/driver.rpm"}]}, "slurm": {"base_url": "https://host/slurm"}}}',
+            None,
+            id="new-style override and slurm.base_url pass",
+        ),
+    ],
+)
+def test_extra_chef_attributes_validator_removed_dependency_attributes(extra_chef_attributes, expected_message):
+    actual_failures = ExtraChefAttributesValidator().execute(extra_chef_attributes=extra_chef_attributes)
+    assert_failure_messages(actual_failures, expected_message)
+    if expected_message:
+        assert_failure_level(actual_failures, FailureLevel.ERROR)
+
+
+def test_extra_chef_attributes_validator_reports_every_removed_attribute():
+    extra_chef_attributes = '{"cluster": {"munge": {"munge_version": "1", "sha256": "aa"}}}'
+    actual_failures = ExtraChefAttributesValidator().execute(extra_chef_attributes=extra_chef_attributes)
+    assert len(actual_failures) == 2
