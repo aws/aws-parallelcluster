@@ -122,9 +122,11 @@ def test_on_demand_capacity_reservation(region, pcluster_config_reader, placemen
         with open(s3_bucket_file, "w") as f:
             f.write(modified_content)
 
-        # Install the patched CLI into the isolated environment
+        # Install the patched CLI into the isolated environment.
+        # six is installed explicitly because released CLI versions up to 3.16.3 import it without declaring it,
+        # and python-dateutil>=4 (allowed since botocore 1.45.0) no longer pulls it in.
         logging.info("Installing patched CLI into isolated virtual environment")
-        subprocess.run([pip_path, "install", "./cli"], cwd=repo_root, check=True)
+        subprocess.run([pip_path, "install", "./cli", "six"], cwd=repo_root, check=True)
 
         # Revert the patch by restoring the original file
         logging.info("Reverting patch from the repository")
