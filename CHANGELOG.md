@@ -17,6 +17,8 @@ CHANGELOG
 - Fix `update-cluster` failing with an unhandled exception when changing a shared storage `MountDir` with running nodes.
 - Fix `pcluster build-image` failure in isolated subnets with `install_http_proxy_address`, where the ParallelCluster
   build component installed packages without the proxy.
+- Fix `ModuleNotFoundError: No module named 'six'` in the `pcluster` CLI when `python-dateutil` 4.x is installed,
+  by declaring `six` as an explicit dependency.
 
 3.16.3
 ------
