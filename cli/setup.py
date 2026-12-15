@@ -52,6 +52,7 @@ REQUIRES = [
     "jsii==1.85.0",
     "werkzeug~=3.1",
     "flask~=3.1.0",
+    "six>=1.10",
     "packaging~=25.0",
 ]
 
