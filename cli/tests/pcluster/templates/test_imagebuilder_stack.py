@@ -2771,7 +2771,7 @@ def _get_step_script(step):
 
 
 def test_parallelcluster_component_runs_pre_install_before_installing_packages():
-    """The pre_install recipe must set up the proxy before the first step installing packages (PinVersion)."""
+    """pre_install sets up the proxy, then pins the kernel and installs the prerequisites, before the reboot."""
     steps = _load_parallelcluster_component_steps()
     proxy_env_file = "/opt/parallelcluster/scripts/pcluster_proxy_env.sh"
 
@@ -2783,11 +2783,9 @@ def test_parallelcluster_component_runs_pre_install_before_installing_packages()
             "InstallCincAndCookbooks",
             "CreateChefFiles",
             "PreInstall",
-            "PinVersion",
-            "ConfigureSystem",
             "RebootStep",
             "InstallPClusterPackages",
-            "RemoveKernelPinAndCleanup",
+            "FinalCleanup",
         ]
     )
 
@@ -2803,21 +2801,19 @@ def test_parallelcluster_component_runs_pre_install_before_installing_packages()
         "--override-runlist aws-parallelcluster-entrypoints::pre_install"
     )
 
-    # No package is installed before the proxy is set up
-    package_manager = re.compile(r"\b(yum|dnf|apt-get|apt) ")
-    for name, (index, step) in steps.items():
-        if index < steps["PreInstall"][0]:
-            assert_that(package_manager.search(_get_step_script(step))).described_as(name).is_none()
-
-    configure_system_script = _get_step_script(steps["ConfigureSystem"][1])
-    assert_that(configure_system_script).contains("yum -y upgrade ca-certificates")
-    assert_that(configure_system_script).contains("apt-get -y --only-upgrade install ca-certificates")
+    # Packages are installed and the kernel pinned/unpinned only by the cookbook, which sets up the proxy first
+    package_manager = re.compile(r"\b(yum|dnf|apt-get|apt|apt-mark) ")
+    for name, (_, step) in steps.items():
+        assert_that(package_manager.search(_get_step_script(step))).described_as(name).is_none()
+    assert_that(steps["RebootStep"][0]).is_equal_to(steps["PreInstall"][0] + 1)
 
     # A mismatched custom cookbook must fail before running pre_install
     assert_that(_get_step_script(steps["InstallCincAndCookbooks"][1])).contains("ACTUAL_COOKBOOK_VER")
     assert_that(_get_step_script(steps["InstallPClusterPackages"][1])).does_not_contain("ACTUAL_COOKBOOK_VER")
 
-    assert_that(_get_step_script(steps["RemoveKernelPinAndCleanup"][1])).contains(f"rm -f {proxy_env_file}")
+    # The install recipe removes the kernel pin set by pre_install; this step runs the final cleanup
+    for expected in (f"rm -f {proxy_env_file}", "/usr/local/sbin/ami_cleanup.sh"):
+        assert_that(_get_step_script(steps["FinalCleanup"][1])).contains(expected)
 
     # Custom URLs can be long presigned URLs: substitute each once to keep the component under 16000 chars
     component = "\n".join(_get_step_script(step) for _, step in steps.values())
