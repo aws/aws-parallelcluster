@@ -17,6 +17,8 @@ CHANGELOG
 - Fix `update-cluster` failing with an unhandled exception when changing a shared storage `MountDir` with running nodes.
 - Fix `pcluster build-image` failure in isolated subnets with `install_http_proxy_address`, where the ParallelCluster
   build component installed packages without the proxy.
+- Add `six` as an explicit dependency of the `aws-parallelcluster` CLI to prevent
+  `ModuleNotFoundError: No module named 'six'` when `python-dateutil` 4.x is installed.
 
 3.16.3
 ------
