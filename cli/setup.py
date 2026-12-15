@@ -27,7 +27,7 @@ REQUIRES = [
     "boto3>=1.39.4",
     "tabulate>=0.8.8,<=0.9.0",
     "PyYAML>=5.3.1,!=5.4",
-    "six>=1.16.0",
+    "six>=1.17.0",
     "jinja2~=3.0",
     "marshmallow~=3.10",
     "packaging~=25.0",
