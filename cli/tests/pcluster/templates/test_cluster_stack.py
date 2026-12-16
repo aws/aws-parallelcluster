@@ -832,39 +832,17 @@ def _region_account_arn(service: str, resource: str) -> Dict[str, Any]:
     }
 
 
-def get_expected_cloudwatch_agent_policy_statements(log_group_name: str) -> List[Dict[str, Any]]:
-    """Return the CloudWatch agent statements expected in the policies of the node roles."""
-    return [
+def get_expected_cloudwatch_agent_policy_statements(
+    log_group_name: str, publish_metrics: bool = False
+) -> List[Dict[str, Any]]:
+    """
+    Return the CloudWatch agent statements expected in the policies of the node roles.
+
+    Every node role can push logs to the cluster log group, only the head node role can publish metrics.
+    """
+    statements = [
         {
-            "Action": [
-                "cloudwatch:PutMetricData",
-                "cloudwatch:PutProfileRecords",
-                "ec2:DescribeTags",
-                "ec2:DescribeVolumes",
-                "xray:GetSamplingRules",
-                "xray:GetSamplingStatisticSummaries",
-                "xray:GetSamplingTargets",
-                "xray:PutTelemetryRecords",
-                "xray:PutTraceSegments",
-            ],
-            "Effect": "Allow",
-            "Resource": "*",
-            "Sid": "CloudWatchAgentMetrics",
-        },
-        {
-            "Action": "logs:DescribeLogGroups",
-            "Effect": "Allow",
-            "Resource": "*",
-            "Sid": "CloudWatchAgentDescribeLogGroups",
-        },
-        {
-            "Action": [
-                "logs:CreateLogGroup",
-                "logs:CreateLogStream",
-                "logs:DescribeLogStreams",
-                "logs:PutLogEvents",
-                "logs:PutRetentionPolicy",
-            ],
+            "Action": ["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"],
             "Effect": "Allow",
             "Resource": [
                 _region_account_arn("logs", f"log-group:{log_group_name}"),
@@ -872,15 +850,18 @@ def get_expected_cloudwatch_agent_policy_statements(log_group_name: str) -> List
             ],
             "Sid": "CloudWatchAgentLogs",
         },
-        {
-            "Action": "ssm:GetParameter",
-            "Effect": "Allow",
-            "Resource": {
-                "Fn::Join": ["", ["arn:", {"Ref": "AWS::Partition"}, ":ssm:*:*:parameter/AmazonCloudWatch-*"]]
-            },
-            "Sid": "CloudWatchAgentSSMParameters",
-        },
     ]
+    if publish_metrics:
+        statements.append(
+            {
+                "Action": "cloudwatch:PutMetricData",
+                "Condition": {"StringEquals": {"cloudwatch:namespace": "CWAgent"}},
+                "Effect": "Allow",
+                "Resource": "*",
+                "Sid": "CloudWatchAgentMetrics",
+            }
+        )
+    return statements
 
 
 class IamPolicyAssertion:
@@ -1115,8 +1096,8 @@ def test_cloudwatch_agent_permissions(
     """
     Verify the CloudWatch agent permissions of the node roles.
 
-    No node role gets CloudWatchAgentServerPolicy. When CloudWatch logs are enabled, every node role gets its
-    statements with the logs permissions scoped to the cluster log group.
+    No node role gets CloudWatchAgentServerPolicy. When CloudWatch logs are enabled, every node role can push logs
+    to the cluster log group and only the head node role can publish metrics.
     """
     mock_aws_api(mocker, mock_instance_type_info=False)
     mocker.patch("pcluster.aws.ec2.Ec2Client.get_instance_type_info", side_effect=_mock_instance_type_info)
@@ -1138,15 +1119,17 @@ def test_cloudwatch_agent_permissions(
         return [statement for statement in statements if statement.get("Sid", "").startswith("CloudWatch")]
 
     # Head, compute and login nodes: the managed policy is never attached,
-    # the scoped statements are added only if CloudWatch logs are enabled
-    templates_by_suffix = {"HeadNode": generated_template}
+    # the minimal statements are added only if CloudWatch logs are enabled
+    templates_by_suffix = {"HeadNode": (generated_template, True)}
     for suffix in ["15b342af42246b70", "A50bdea9651dc48c"]:
-        templates_by_suffix[suffix] = get_asset_content_with_resource_name(cdk_assets, f"Role{suffix}")
-    for suffix, template in templates_by_suffix.items():
+        templates_by_suffix[suffix] = (get_asset_content_with_resource_name(cdk_assets, f"Role{suffix}"), False)
+    for suffix, (template, publish_metrics) in templates_by_suffix.items():
         role_id = f"Role{suffix}"
         policies_id = f"ParallelClusterPolicies{suffix}"
         expected_cw_agent_statements = (
-            get_expected_cloudwatch_agent_policy_statements(expected_log_group_name) if cw_logs_enabled else []
+            get_expected_cloudwatch_agent_policy_statements(expected_log_group_name, publish_metrics)
+            if cw_logs_enabled
+            else []
         )
         IamRoleAssertion(expected_managed_policy_arns=[]).assert_iam_role_properties(template, role_id)
         assert_that(_get_cw_agent_statements(template, policies_id)).is_equal_to(expected_cw_agent_statements)
