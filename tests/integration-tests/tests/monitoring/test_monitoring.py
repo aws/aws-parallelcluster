@@ -22,7 +22,7 @@ from remote_command_executor import RemoteCommandExecutor
 from retrying import retry
 from time_utils import minutes
 
-from tests.common.assertions import assert_no_errors_in_service_log
+from tests.common.assertions import assert_no_access_denied_in_cloudwatch_agent_log, assert_no_errors_in_service_log
 
 CUSTOM_CW_AGENT_CONFIG_SCRIPT = "custom_cw_agent_config.sh"
 
@@ -85,6 +85,7 @@ def test_monitoring(
     # verify no errors in CloudWatch agent log
     remote_command_executor = RemoteCommandExecutor(cluster)
     assert_no_errors_in_service_log(remote_command_executor, "amazon-cloudwatch-agent")
+    assert_no_access_denied_in_cloudwatch_agent_log(cluster)
 
 
 @retry(stop_max_attempt_number=8, wait_fixed=minutes(2))
