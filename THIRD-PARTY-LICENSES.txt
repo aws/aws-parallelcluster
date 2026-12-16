@@ -1,7 +1,6 @@
 Flask
 3.1.3
 BSD-3-Clause
-UNKNOWN
 https://github.com/pallets/flask/
 Copyright 2010 Pallets
 
@@ -36,7 +35,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Jinja2
 3.1.6
 BSD License
-UNKNOWN
 https://github.com/pallets/jinja/
 Copyright 2007 Pallets
 
@@ -71,7 +69,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 MarkupSafe
 3.0.4
 BSD-3-Clause
-UNKNOWN
 https://github.com/pallets/markupsafe/
 Copyright 2010 Pallets
 
@@ -104,9 +101,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 PyYAML
-6.0.3
-MIT License
+6.0.5
+MIT; MIT License
 Kirill Simonov
+xi@resolvent.net
 https://pyyaml.org/
 Copyright (c) 2017-2021 Ingy döt Net
 Copyright (c) 2006-2016 Kirill Simonov
@@ -133,7 +131,6 @@ SOFTWARE.
 Werkzeug
 3.1.9
 BSD-3-Clause
-UNKNOWN
 https://github.com/pallets/werkzeug/
 Copyright 2007 Pallets
 
@@ -167,8 +164,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 aiohappyeyeballs
 2.7.1
-Python Software Foundation License
+PSF-2.0; Python Software Foundation License
 J. Nick Koston
+nick@koston.org
 https://github.com/aio-libs/aiohappyeyeballs
 A. HISTORY OF THE SOFTWARE
 ==========================
@@ -454,7 +452,6 @@ PERFORMANCE OF THIS SOFTWARE.
 aiohttp
 3.14.5
 Apache-2.0 AND MIT
-UNKNOWN
 https://github.com/aio-libs/aiohttp
 Apache License
                            Version 2.0, January 2004
@@ -661,8 +658,9 @@ Apache License
 
 aiohttp-jinja2
 1.6
-Apache Software License
+Apache 2; Apache Software License
 Andrew Svetlov
+andrew.svetlov@gmail.com
 https://github.com/aio-libs/aiohttp_jinja2/
 Apache License
                            Version 2.0, January 2004
@@ -869,8 +867,7 @@ Apache License
 
 aiosignal
 1.4.0
-Apache Software License
-UNKNOWN
+Apache 2.0; Apache Software License
 https://github.com/aio-libs/aiosignal
 Apache License
                            Version 2.0, January 2004
@@ -1078,7 +1075,7 @@ Apache License
 attrs
 23.2.0
 MIT
-Hynek Schlawack <hs@ox.cx>
+Hynek Schlawack
 https://www.attrs.org/en/stable/changelog.html
 The MIT License (MIT)
 
@@ -1131,7 +1128,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 boto3
-1.44.0
+1.45.1
 Apache-2.0
 Amazon Web Services
 https://github.com/boto/boto3
@@ -1315,7 +1312,7 @@ https://github.com/boto/boto3
 
 
 botocore
-1.44.0
+1.45.1
 Apache-2.0
 Amazon Web Services
 https://github.com/boto/botocore
@@ -1500,8 +1497,9 @@ https://github.com/boto/botocore
 
 cattrs
 23.1.2
-MIT License
+MIT; MIT License
 Tin Tvrtkovic
+tinchester@gmail.com
 https://github.com/python-attrs/cattrs
 
 MIT License
@@ -1517,9 +1515,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 certifi
-2026.10.23
-Mozilla Public License 2.0 (MPL 2.0)
+2026.11.20
+MPL-2.0; Mozilla Public License 2.0 (MPL 2.0)
 Kenneth Reitz
+me@kennethreitz.com
 https://github.com/certifi/python-certifi
 This package contains a modified version of ca-bundle.crt:
 
@@ -1544,9 +1543,9 @@ one at http://mozilla.org/MPL/2.0/.
 
 
 charset-normalizer
-3.5.2
+3.5.3
 MIT
-"Ahmed R. TAHRI" <tahri.ahmed@proton.me>
+Ahmed R. TAHRI
 https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md
 MIT License
 
@@ -1574,7 +1573,6 @@ SOFTWARE.
 click
 8.5.1
 BSD-3-Clause
-UNKNOWN
 https://github.com/pallets/click/
 Copyright 2014 Pallets
 
@@ -1608,8 +1606,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 clickclick
 20.10.2
-Apache Software License
+Apache License 2.0; Apache Software License
 Henning Jacobs
+henning.jacobs@jacobs1.de
 https://codeberg.org/hjacobs/python-clickclick
 Copyright 2015 Zalando SE
 
@@ -1628,8 +1627,9 @@ limitations under the License.
 
 connexion
 2.15.1
-Apache Software License
+Apache Software License; Apache-2.0
 Robbe Sneyders
+robbe.sneyders@gmail.com
 https://github.com/spec-first/connexion
 License
 
@@ -1854,7 +1854,6 @@ https://github.com/aws/constructs
 frozenlist
 1.8.0
 Apache-2.0
-UNKNOWN
 https://github.com/aio-libs/frozenlist
 Apache License
                            Version 2.0, January 2004
@@ -2060,9 +2059,9 @@ Apache License
 
 
 idna
-3.20
+3.22
 BSD-3-Clause
-Kim Davies <kim+pypi@gumleaf.org>
+Kim Davies
 https://github.com/kjd/idna
 BSD 3-Clause License
 
@@ -2100,7 +2099,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 importlib_resources
 7.1.0
 Apache-2.0
-Barry Warsaw <barry@python.org>
+Barry Warsaw
 https://github.com/python/importlib_resources
 Apache License
 Version 2.0, January 2004
@@ -2178,8 +2177,8 @@ limitations under the License.
 
 
 inflection
-0.5.1
-MIT License
+0.6.1
+MIT
 Janne Vanhala
 https://github.com/jpvanhal/inflection
 Copyright (C) 2012-2020 Janne Vanhala
@@ -2206,7 +2205,6 @@ SOFTWARE.
 itsdangerous
 2.2.0
 BSD License
-UNKNOWN
 https://github.com/pallets/itsdangerous/
 Copyright 2011 Pallets
 
@@ -2240,8 +2238,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 jmespath
 1.1.0
-MIT License
+MIT; MIT License
 James Saryerwinnie
+js@jamesls.com
 https://github.com/jmespath/jmespath.py
 MIT License
 
@@ -2268,7 +2267,7 @@ SOFTWARE.
 
 jsii
 1.85.0
-Apache Software License
+Apache Software License; Apache-2.0
 Amazon Web Services
 https://github.com/aws/jsii
 
@@ -2477,7 +2476,7 @@ https://github.com/aws/jsii
 jsonschema
 4.26.0
 MIT
-Julian Berman <Julian+jsonschema@GrayVines.com>
+Julian Berman
 https://github.com/python-jsonschema/jsonschema
 Copyright (c) 2013 Julian Berman
 
@@ -2503,7 +2502,7 @@ THE SOFTWARE.
 jsonschema-specifications
 2025.9.1
 MIT
-Julian Berman <Julian+jsonschema-specifications@GrayVines.com>
+Julian Berman
 https://github.com/python-jsonschema/jsonschema-specifications
 Copyright (c) 2022 Julian Berman
 
@@ -2529,7 +2528,7 @@ THE SOFTWARE.
 marshmallow
 3.26.2
 MIT License
-Steven Loria <sloria1@gmail.com>
+Steven Loria
 https://github.com/marshmallow-code/marshmallow
 Copyright Steven Loria and contributors
 
@@ -2553,9 +2552,9 @@ THE SOFTWARE.
 
 
 multidict
-7.2.1
+7.3.0
 Apache-2.0
-Andrew Svetlov <andrew.svetlov@gmail.com>
+Andrew Svetlov
 https://github.com/aio-libs/multidict
 Apache License
                            Version 2.0, January 2004
@@ -2763,17 +2762,38 @@ Apache License
 packaging
 25.0
 Apache Software License; BSD License
-Donald Stufft <donald@stufft.io>
+Donald Stufft
 https://github.com/pypa/packaging
-This software is made available under the terms of *either* of the licenses
-found in LICENSE.APACHE or LICENSE.BSD. Contributions to this software is made
-under the terms of *both* these licenses.
+Copyright (c) Donald Stufft and individual contributors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+       this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 propcache
 0.5.4
 Apache-2.0
 Andrew Svetlov
+andrew.svetlov@gmail.com
 https://github.com/aio-libs/propcache
 
                                  Apache License
@@ -2983,6 +3003,7 @@ publication
 0.0.3
 MIT License
 Glyph
+glyph@twistedmatrix.com
 https://github.com/glyph/publication
 The MIT License (MIT)
 
@@ -3008,8 +3029,8 @@ THE SOFTWARE.
 
 
 python-dateutil
-2.9.0.post0
-Apache Software License; BSD License
+4.0.0
+BSD-3-Clause
 Gustavo Niemeyer
 https://github.com/dateutil/dateutil
 Copyright 2017- Paul Ganssle <paul@ganssle.io>
@@ -3068,9 +3089,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The above BSD License Applies to all code, even that also covered by Apache 2.0.
 
 python-multipart
-0.0.33
+0.0.34
 Apache-2.0
-Andrew Dunham <andrew@du.nham.ca>
+Andrew Dunham
 https://github.com/Kludex/python-multipart
 
                                  Apache License
@@ -3279,7 +3300,7 @@ https://github.com/Kludex/python-multipart
 referencing
 0.37.0
 MIT
-Julian Berman <Julian+referencing@GrayVines.com>
+Julian Berman
 https://github.com/python-jsonschema/referencing
 Copyright (c) 2022 Julian Berman
 
@@ -3304,8 +3325,8 @@ THE SOFTWARE.
 
 requests
 2.34.2
-Apache Software License
-Kenneth Reitz <me@kennethreitz.org>
+Apache Software License; Apache-2.0
+Kenneth Reitz
 https://github.com/psf/requests
 
                                  Apache License
@@ -3487,7 +3508,7 @@ https://github.com/psf/requests
 rpds-py
 2026.9.1
 MIT
-Julian Berman <Julian+rpds@GrayVines.com>
+Julian Berman
 https://github.com/crate-py/rpds
 Copyright (c) 2023 Julian Berman
 
@@ -3511,9 +3532,10 @@ THE SOFTWARE.
 
 
 s3transfer
-0.19.3
-Apache Software License
+0.19.4
+Apache License 2.0; Apache Software License
 Amazon Web Services
+kyknapp1@gmail.com
 https://github.com/boto/s3transfer
 
                                  Apache License
@@ -3721,8 +3743,9 @@ https://github.com/boto/s3transfer
 
 six
 1.17.0
-MIT License
+MIT; MIT License
 Benjamin Peterson
+benjamin@python.org
 https://github.com/benjaminp/six
 Copyright (c) 2010-2024 Benjamin Peterson
 
@@ -3746,8 +3769,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 tabulate
 0.9.0
-MIT License
-Sergey Astanin <s.astanin@gmail.com>
+MIT; MIT License
+Sergey Astanin
 https://github.com/astanin/python-tabulate
 Copyright (c) 2011-2020 Sergey Astanin and contributors
 
@@ -3773,8 +3796,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 typeguard
 2.13.3
-MIT License
+MIT; MIT License
 Alex Grönholm
+alex.gronholm@nextday.fi
 UNKNOWN
 This is the MIT license: http://www.opensource.org/licenses/mit-license.php
 
@@ -3800,7 +3824,7 @@ DEALINGS IN THE SOFTWARE.
 typing_extensions
 4.16.0
 PSF-2.0
-"Guido van Rossum, Jukka Lehtosalo, Łukasz Langa, Michael Lee" <levkivskyi@gmail.com>
+Guido van Rossum, Jukka Lehtosalo, Łukasz Langa, Michael Lee
 https://github.com/python/typing_extensions
 A. HISTORY OF THE SOFTWARE
 ==========================
@@ -4083,10 +4107,34 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 
+tzdata
+2026.6
+Apache-2.0
+Python Software Foundation
+datetime-sig@python.org
+https://github.com/python/tzdata
+Apache Software License 2.0
+
+Copyright (c) 2020, Paul Ganssle (Google)
+Copyright (c) 2026, Stan Ulbrych
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+
 urllib3
-2.8.0
+2.8.1
 MIT
-Andrey Petrov <andrey.petrov@shazow.net>
+Andrey Petrov
 https://github.com/urllib3/urllib3/blob/main/CHANGES.rst
 MIT License
 
@@ -4115,6 +4163,7 @@ yarl
 1.25.1
 Apache-2.0
 Andrew Svetlov
+andrew.svetlov@gmail.com
 https://github.com/aio-libs/yarl
 
                                  Apache License
