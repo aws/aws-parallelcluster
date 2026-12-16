@@ -153,6 +153,8 @@ jobs:
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@master
         with:
+          # Pinned: shellcheck 0.12.0 adds SC2337, which flags code already fixed on release-3.16 and develop.
+          version: v0.11.0
           severity: warning
           ignore_paths: tests
           ignore_names: user_data.sh
