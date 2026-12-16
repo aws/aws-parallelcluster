@@ -442,6 +442,7 @@ class ClusterCdkStack:
             self.shared_storage_infos,
             "HeadNode",
             self.bucket,
+            log_group_name=self.log_group.log_group_name if self.log_group else None,
         )
         self._head_node_instance_profile = head_node_iam_resources.instance_profile
         self._managed_head_node_instance_role = head_node_iam_resources.instance_role

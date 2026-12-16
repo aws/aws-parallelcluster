@@ -133,6 +133,7 @@ class QueuesStack(NestedStack):
                 queue,
                 self._shared_storage_infos,
                 queue.name,
+                log_group_name=self._log_group.log_group_name if self._log_group else None,
             )
         self._compute_instance_profiles = {k: v.instance_profile for k, v in iam_resources.items()}
         self.managed_compute_instance_roles = {k: v.instance_role for k, v in iam_resources.items()}

@@ -1,6 +1,14 @@
 CHANGELOG
 =========
 
+3.16.5
+------
+
+**CHANGES**
+- Replace the `CloudWatchAgentServerPolicy` managed policy attached to the head, compute and login node roles with an
+  inline policy that grants the same permissions, with the CloudWatch Logs write permissions restricted to the cluster
+  log group. If a customization fails because of missing permissions, add them with `Iam/AdditionalIamPolicies`.
+
 3.16.4
 ------
 
