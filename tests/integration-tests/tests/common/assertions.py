@@ -147,6 +147,31 @@ def assert_no_errors_in_service_log(
     assert_that(error_lines).described_as(f"Found error-level entries in {service_name} journal logs").is_empty()
 
 
+def assert_no_access_denied_in_cloudwatch_agent_log(cluster: Cluster):
+    """Assert that the CloudWatch agent of the head, compute and login nodes got no permission error.
+
+    The agent does not stop when an AWS call is denied, it logs the error and retries,
+    so a missing permission is only visible in its log.
+    """
+    __tracebackhide__ = True
+    log_file = "/opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log"
+    executors = {"head node": RemoteCommandExecutor(cluster)}
+    for compute_node in cluster.describe_cluster_instances(node_type="Compute"):
+        compute_node_ip = compute_node["privateIpAddress"]
+        executors[f"compute node {compute_node_ip}"] = RemoteCommandExecutor(cluster, compute_node_ip=compute_node_ip)
+    for login_node in cluster.describe_login_nodes():
+        login_node_ip = login_node.get("publicIpAddress") or login_node.get("privateIpAddress")
+        executors[f"login node {login_node_ip}"] = RemoteCommandExecutor(cluster, login_node_ip=login_node_ip)
+    for node, remote_command_executor in executors.items():
+        logging.info("Checking the CloudWatch agent log of the %s for permission errors", node)
+        denied_lines = remote_command_executor.run_remote_command(
+            f"sudo grep -iE 'AccessDenied|UnauthorizedOperation' {log_file} || true", hide=True
+        ).stdout.strip()
+        assert_that(denied_lines).described_as(
+            f"Found permission errors in the CloudWatch agent log of the {node}"
+        ).is_empty()
+
+
 def assert_no_msg_in_logs(remote_command_executor: RemoteCommandExecutor, log_files: List[str], log_msg: List[str]):
     """Assert log msgs are not in logs."""
     __tracebackhide__ = True

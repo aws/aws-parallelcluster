@@ -24,6 +24,7 @@ from remote_command_executor import RemoteCommandExecutor
 from retrying import retry
 
 from tests.cloudwatch_logging import cloudwatch_logging_boto3_utils as cw_logs_utils
+from tests.common.assertions import assert_no_access_denied_in_cloudwatch_agent_log
 from tests.common.schedulers_common import get_scheduler_commands
 
 LOGGER = logging.getLogger(__name__)
@@ -802,6 +803,7 @@ def test_cloudwatch_logging(
         logs_persist_after_delete=True,
     )
     cluster_logs_state = CloudWatchLoggingClusterState(scheduler, os, cluster).get_logs_state()
+    assert_no_access_denied_in_cloudwatch_agent_log(cluster)
     _test_cw_logs_before_after_delete(cluster, cluster_logs_state, test_runner, remote_command_executor)
 
 

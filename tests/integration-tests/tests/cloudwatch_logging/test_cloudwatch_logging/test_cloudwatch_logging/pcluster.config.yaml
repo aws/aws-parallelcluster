@@ -21,6 +21,14 @@ Scheduling:
         SubnetIds:
           - {{ private_subnet_ids[0] }}
           - {{ private_subnet_ids[1] }}
+LoginNodes:
+  Pools:
+    - Name: login
+      InstanceType: {{ instance }}
+      Count: 1
+      Networking:
+        SubnetIds:
+          - {{ public_subnet_id }}
 Monitoring:
   Logs:
     CloudWatch:
