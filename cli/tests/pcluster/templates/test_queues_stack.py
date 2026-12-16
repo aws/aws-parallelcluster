@@ -11,7 +11,12 @@ from pcluster.templates.queues_stack import add_network_interfaces
 from pcluster.utils import load_json_dict, load_yaml_dict
 from tests.pcluster.aws.dummy_aws_api import mock_aws_api
 from tests.pcluster.models.dummy_s3_bucket import dummy_cluster_bucket, mock_bucket_object_utils
-from tests.pcluster.templates.test_cluster_stack import IamPolicyAssertion, get_generated_template_and_cdk_assets
+from tests.pcluster.templates.test_cluster_stack import (
+    IamPolicyAssertion,
+    IamRoleAssertion,
+    get_expected_cloudwatch_agent_policy_statements,
+    get_generated_template_and_cdk_assets,
+)
 from tests.pcluster.utils import get_asset_content_with_resource_name
 
 
@@ -21,8 +26,12 @@ from tests.pcluster.utils import get_asset_content_with_resource_name
         (
             "config.yaml",
             [
+                IamRoleAssertion(expected_managed_policy_arns=[]),
                 IamPolicyAssertion(
-                    expected_statements=[
+                    expected_statements=get_expected_cloudwatch_agent_policy_statements(
+                        "/aws/parallelcluster/clustername-202401151530"
+                    )
+                    + [
                         {
                             "Action": "ec2:DescribeInstanceAttribute",
                             "Effect": "Allow",
@@ -83,6 +92,7 @@ from tests.pcluster.utils import get_asset_content_with_resource_name
         ),
     ],
 )
+@freeze_time("2024-01-15T15:30:45")
 def test_compute_nodes_iam_permissions(
     mocker,
     config_file_name,
@@ -95,14 +105,15 @@ def test_compute_nodes_iam_permissions(
         test_datadir,
     )
 
-    asset_content_iam_policies = get_asset_content_with_resource_name(
-        cdk_assets,
-        "ParallelClusterPolicies15b342af42246b70",
-    )
+    role_id = "Role15b342af42246b70"
+    policies_id = "ParallelClusterPolicies15b342af42246b70"
+    asset_content_iam_role = get_asset_content_with_resource_name(cdk_assets, role_id)
+    asset_content_iam_policies = get_asset_content_with_resource_name(cdk_assets, policies_id)
     for iam_policy_assertion in iam_policy_assertions:
-        iam_policy_assertion.assert_iam_policy_properties(
-            asset_content_iam_policies, "ParallelClusterPolicies15b342af42246b70"
-        )
+        if isinstance(iam_policy_assertion, IamRoleAssertion):
+            iam_policy_assertion.assert_iam_role_properties(asset_content_iam_role, role_id)
+        else:
+            iam_policy_assertion.assert_iam_policy_properties(asset_content_iam_policies, policies_id)
 
 
 @freeze_time("2024-01-15T15:30:45")

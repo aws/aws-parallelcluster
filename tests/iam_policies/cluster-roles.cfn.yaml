@@ -63,12 +63,37 @@ Resources:
         Version: '2012-10-17'
       Path: /parallelcluster/
       ManagedPolicyArns:
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: HeadNodeRoleSlurmPolicy
           PolicyDocument:
             Statement:
+              # CloudWatch agent permissions, with logs write actions scoped to the cluster log groups
+              - Action:
+                  - cloudwatch:PutMetricData
+                  - cloudwatch:PutProfileRecords
+                  - ec2:DescribeTags
+                  - ec2:DescribeVolumes
+                  - xray:GetSamplingRules
+                  - xray:GetSamplingStatisticSummaries
+                  - xray:GetSamplingTargets
+                  - xray:PutTelemetryRecords
+                  - xray:PutTraceSegments
+                  - logs:DescribeLogGroups
+                Resource: '*'
+                Effect: Allow
+              - Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:DescribeLogStreams
+                  - logs:PutLogEvents
+                  - logs:PutRetentionPolicy
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/parallelcluster/*
+                Effect: Allow
+              - Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:*:*:parameter/AmazonCloudWatch-*
+                Effect: Allow
               - Action:
                   - s3:GetObject
                   - s3:GetObjectVersion
@@ -151,12 +176,37 @@ Resources:
         Version: '2012-10-17'
       Path: /parallelcluster/
       ManagedPolicyArns:
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: ComputeNodeRoleSlurmPolicy
           PolicyDocument:
             Statement:
+              # CloudWatch agent permissions, with logs write actions scoped to the cluster log groups
+              - Action:
+                  - cloudwatch:PutMetricData
+                  - cloudwatch:PutProfileRecords
+                  - ec2:DescribeTags
+                  - ec2:DescribeVolumes
+                  - xray:GetSamplingRules
+                  - xray:GetSamplingStatisticSummaries
+                  - xray:GetSamplingTargets
+                  - xray:PutTelemetryRecords
+                  - xray:PutTraceSegments
+                  - logs:DescribeLogGroups
+                Resource: '*'
+                Effect: Allow
+              - Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:DescribeLogStreams
+                  - logs:PutLogEvents
+                  - logs:PutRetentionPolicy
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/parallelcluster/*
+                Effect: Allow
+              - Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:*:*:parameter/AmazonCloudWatch-*
+                Effect: Allow
               - Action:
                   - dynamodb:Query
                   - dynamodb:UpdateItem
