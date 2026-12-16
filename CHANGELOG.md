@@ -32,7 +32,6 @@ CHANGELOG
   - Open MPI: openmpi40-aws-4.1.8-1 and openmpi50-aws-5.0.11-11
 - Upgrade NVIDIA driver, Fabric Manager, and IMEX to version 595.112.13 (from 595.112.07).
 - Upgrade DCGM to version 4.6.1 (from 4.6.0).
-- Upgrade Intel MPI to version 2021.19.2.17 (from 2021.18.0.749).
 - Upgrade the Python version used by the virtual environments in the AMIs to 3.14.11 (from 3.14.10).
 - Upgrade amazon-efs-utils to version 3.4.0 (from 3.3.5), except for RHEL in us-iso regions where it stays at 3.1.3.
 - Upgrade Slurm to version 25.11.9 (from 25.11.8).
