@@ -414,6 +414,9 @@ def has_ultraserver_instance(cr_target):
 class NodeIamResourcesBase(Construct):
     """Abstract construct defining IAM resources for a cluster node."""
 
+    # Whether the CloudWatch agent of the node publishes metrics.
+    _publish_cw_agent_metrics = False
+
     def __init__(
         self,
         scope: Construct,
@@ -623,10 +626,11 @@ class NodeIamResourcesBase(Construct):
 
     def _build_cloudwatch_agent_policy(self) -> List[iam.PolicyStatement]:
         """
-        Return the statements of the managed policy CloudWatchAgentServerPolicy, scoped to the cluster log group.
+        Return the minimal statements required by the CloudWatch agent configured by ParallelCluster.
 
-        The logs actions that support resource-level permissions are restricted to the cluster log group
-        instead of every log group in the account. The other statements are the same as the managed policy.
+        The agent pushes the node log files to log streams of the cluster log group, which is created by the
+        cluster stack together with its retention policy. Nodes with _publish_cw_agent_metrics also publish
+        metrics in the CWAgent namespace.
         Return no statement when CloudWatch logging is disabled.
         """
         if not self._config.monitoring.logs.cloud_watch.enabled:
@@ -637,51 +641,26 @@ class NodeIamResourcesBase(Construct):
             arn_format=ArnFormat.COLON_RESOURCE_NAME,
             resource_name=self._log_group_name,
         )
-        return [
-            iam.PolicyStatement(
-                sid="CloudWatchAgentMetrics",
-                actions=[
-                    "cloudwatch:PutMetricData",
-                    "cloudwatch:PutProfileRecords",
-                    "ec2:DescribeTags",
-                    "ec2:DescribeVolumes",
-                    "xray:GetSamplingRules",
-                    "xray:GetSamplingStatisticSummaries",
-                    "xray:GetSamplingTargets",
-                    "xray:PutTelemetryRecords",
-                    "xray:PutTraceSegments",
-                ],
-                effect=iam.Effect.ALLOW,
-                resources=["*"],
-            ),
-            iam.PolicyStatement(
-                sid="CloudWatchAgentDescribeLogGroups",
-                actions=["logs:DescribeLogGroups"],
-                effect=iam.Effect.ALLOW,
-                resources=["*"],
-            ),
+        statements = [
             iam.PolicyStatement(
                 sid="CloudWatchAgentLogs",
-                actions=[
-                    "logs:CreateLogGroup",
-                    "logs:CreateLogStream",
-                    "logs:DescribeLogStreams",
-                    "logs:PutLogEvents",
-                    "logs:PutRetentionPolicy",
-                ],
+                actions=["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"],
                 effect=iam.Effect.ALLOW,
                 # The second ARN matches the log streams of the log group and the log group ARN with the ":*" suffix.
                 resources=[log_group_arn, f"{log_group_arn}:*"],
             ),
-            iam.PolicyStatement(
-                sid="CloudWatchAgentSSMParameters",
-                actions=["ssm:GetParameter"],
-                effect=iam.Effect.ALLOW,
-                resources=[
-                    self._format_arn(service="ssm", region="*", account="*", resource="parameter/AmazonCloudWatch-*")
-                ],
-            ),
         ]
+        if self._publish_cw_agent_metrics:
+            statements.append(
+                iam.PolicyStatement(
+                    sid="CloudWatchAgentMetrics",
+                    actions=["cloudwatch:PutMetricData"],
+                    effect=iam.Effect.ALLOW,
+                    resources=["*"],
+                    conditions={"StringEquals": {"cloudwatch:namespace": "CWAgent"}},
+                )
+            )
+        return statements
 
     @abc.abstractmethod
     def _build_policy(self) -> List[iam.PolicyStatement]:
@@ -690,6 +669,8 @@ class NodeIamResourcesBase(Construct):
 
 class HeadNodeIamResources(NodeIamResourcesBase):
     """Construct defining IAM resources for the head node."""
+
+    _publish_cw_agent_metrics = True
 
     def __init__(
         self,
