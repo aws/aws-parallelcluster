@@ -19,7 +19,7 @@ import pytest
 import xmltodict
 from assertpy import assert_that, soft_assertions
 from cfn_stacks_factory import CfnStack
-from constants import REPOSITORY_ROOT
+from constants import FLAG_NO_PLACEMENT_GROUP, REPOSITORY_ROOT
 from remote_command_executor import RemoteCommandExecutor
 from utils import StackSetupError, generate_stack_name, get_compute_nodes_instance_ids, get_instance_info
 
@@ -248,6 +248,7 @@ def test_efa(
     request,
     vpc_stack,
     cfn_stacks_factory,
+    flags,
 ):
     """
     Test all EFA Features.
@@ -262,7 +263,9 @@ def test_efa(
     capacity_reservation_id = None
     # p5 and p6 family instances need capacity blocks, and so placement group is set to false.
     capacity_block_instance_type = instance.startswith("p5") or instance.startswith("p6")
-    placement_group_enabled = not capacity_block_instance_type
+    # FLAG_NO_PLACEMENT_GROUP is for regions that don't support capacity reservations in a placement group:
+    # without the placement group, the capacity reserved by the framework can be consumed by the compute nodes.
+    placement_group_enabled = not (capacity_block_instance_type or FLAG_NO_PLACEMENT_GROUP in flags)
     if capacity_block_instance_type:
         capacity_reservations_ids = get_capacity_reservation_id(request, instance, region, max_queue_size, os)
         if capacity_reservations_ids:
