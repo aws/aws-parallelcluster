@@ -90,6 +90,7 @@ def resolve_instance_with_capacity(
     count=2,
     alternative_instance_types=(),
     ignore_placement_group=False,
+    reserve_in_placement_group=True,
 ):
     """Reserve capacity for *instance_type* in *az_id*, falling back to similar instance types.
 
@@ -98,7 +99,8 @@ def resolve_instance_with_capacity(
     avoiding duplicate reservations of expensive capacity; smaller types skip that check
     (small reservations shouldn't dedup because multiple tests use the same instance types).
 
-    EFA-capable instances are reserved with a placement group.
+    EFA-capable instances are reserved with a placement group, unless *reserve_in_placement_group* is False
+    (for tests that launch their compute nodes outside a placement group).
     Non-EFA instances are reserved without a placement group.
     With *ignore_placement_group*, existing reservations are reused whatever their placement group setting.
 
@@ -110,7 +112,8 @@ def resolve_instance_with_capacity(
     ec2_client = boto3.client("ec2", region_name=region)
     instance_info = get_instance_info(instance_type, region)
     vcpus = instance_info.get("VCpuInfo", {}).get("DefaultVCpus", 0)
-    with_placement_group = instance_info.get("NetworkInfo", {}).get("EfaSupported", False)
+    efa_supported = instance_info.get("NetworkInfo", {}).get("EfaSupported", False)
+    with_placement_group = reserve_in_placement_group and efa_supported
     dedup = vcpus > 4
     instance_platform = "Red Hat Enterprise Linux" if "rhel" in os else "Linux/UNIX"
     end_date = datetime.now(timezone.utc) + timedelta(minutes=minutes)

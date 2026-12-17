@@ -52,7 +52,7 @@ from conftest_utils import (
     register_retained_stack,
     retain_resources_on_teardown,
 )
-from constants import NodeType
+from constants import FLAG_ANY_EFA_INSTANCES, FLAG_NO_PLACEMENT_GROUP, NodeType
 from filelock import FileLock
 from framework.credential_providers import aws_credential_provider, register_cli_credentials_for_region
 from framework.fixture_utils import xdist_session_fixture
@@ -1518,8 +1518,11 @@ def resolve_default_instance(request):
         # Don't change p-series instance types, because the test is usually intended for a specific p instance type.
         return
 
-    if flags and "any-efa-instances" in flags:
+    if FLAG_ANY_EFA_INSTANCES in flags:
         alternative_instance_types = get_efa_instance_types(region, architecture)
+
+    # A reservation in a placement group is not consumed by instances launched outside of it, and vice versa.
+    reserve_in_placement_group = FLAG_NO_PLACEMENT_GROUP not in flags
 
     az_id = vpc_stack.az_override or vpc_stack.default_az_id
     resolved = resolve_instance_with_capacity(
@@ -1531,6 +1534,7 @@ def resolve_default_instance(request):
         # An AZ pinned by the tests config usually comes from a CAPACITY_RESERVATION placeholder, whose reservation
         # is sized for the test and has the placement group setting chosen by the config: reuse it.
         ignore_placement_group=bool(vpc_stack.az_override),
+        reserve_in_placement_group=reserve_in_placement_group,
     )
     if resolved != instance:
         logging.info("Substituted default instance %s -> %s (capacity fallback)", instance, resolved)

@@ -174,7 +174,8 @@ test-suites:
           instances: ["c5n.9xlarge"]
           oss: {{ OSS }}
           schedulers: {{ SCHEDULERS }}
-          flags: ["any-efa-instances"]
+          # Capacity reservations in a placement group are not supported in US isolated regions.
+          flags: ["any-efa-instances", "no-placement-group"]
 # This test cannot be executed in US isolated regions
 # because its logic relies on downloading an external
 # dependency from GitHub, which is not possible
