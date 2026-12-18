@@ -9,7 +9,7 @@ CHANGELOG
   inline policy that only allows pushing logs to the cluster log group and, on the head node, publishing metrics to the
   `CWAgent` namespace. If a customization fails because of missing permissions, add them with
   `Iam/AdditionalIamPolicies`.
-- Remove unused dependencies on `setuptools` and `jinja2` from the pcluster CLI.
+- Remove unused dependencies on `setuptools` and `jinja2`, and the `jsii` version pin, from the pcluster CLI.
 
 3.16.4
 ------
