@@ -23,11 +23,13 @@ def readme():
 VERSION = "3.16.5"
 CDK_VERSION = "1.164"
 REQUIRES = [
-    "setuptools",
     "boto3>=1.39.4",
+    "botocore>=1.39.4",
+    "python-dateutil>=2.8.2",
     "tabulate>=0.8.8,<=0.9.0",
     "PyYAML>=5.3.1,!=5.4",
-    "jinja2~=3.0",
+    "six>=1.17.0",
+    "constructs>=3.3.69",
     "marshmallow~=3.10",
     "packaging~=25.0",
     "aws-cdk.core~=" + CDK_VERSION,
@@ -58,6 +60,7 @@ REQUIRES = [
 
 LAMBDA_REQUIRES = [
     "aws-lambda-powertools~=1.14",
+    "aws-xray-sdk>=2.8.0",
 ]
 
 setup(
