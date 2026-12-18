@@ -39,6 +39,8 @@ jobs:
           - Python 3.14 Tests
           - Python 3.14 Tests Coverage
           - Code Checks
+          - CLI Dependency Checks (Python 3.10)
+          - CLI Dependency Checks (Python 3.14)
           - CLI CloudFormation Templates Checks
           - API CloudFormation Templates Checks
           - Integration Tests Config Checks
@@ -71,6 +73,14 @@ jobs:
             python: '3.14'
             toxdir: cli
             toxenv: code-linters
+          - name: CLI Dependency Checks (Python 3.10)
+            python: '3.10'
+            toxdir: cli
+            toxenv: deptry
+          - name: CLI Dependency Checks (Python 3.14)
+            python: '3.14'
+            toxdir: cli
+            toxenv: deptry
           - name: CLI CloudFormation Templates Checks
             python: '3.14'
             toxdir: cli
