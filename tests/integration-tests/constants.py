@@ -17,6 +17,12 @@ REPOSITORY_ROOT = os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."
 
 UNSUPPORTED_OSES_FOR_DCV = []
 
+# Values of the "flags" dimension in the tests config files.
+# Capacity fallback may substitute the instance type with any EFA-capable instance type.
+FLAG_ANY_EFA_INSTANCES = "any-efa-instances"
+# Compute nodes and capacity reservations do not use a placement group.
+FLAG_NO_PLACEMENT_GROUP = "no-placement-group"
+
 
 class NodeType(Enum):
     """Categories of nodes."""

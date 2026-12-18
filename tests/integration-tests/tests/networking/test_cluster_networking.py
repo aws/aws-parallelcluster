@@ -261,12 +261,18 @@ def test_cluster_with_subnet_prioritization(
         scheduler_commands.submit_command("sleep 60", nodes=5, partition=queue)
         wait_for_num_instances_in_queue(cluster.cfn_name, cluster.region, desired=5, queue=queue)
 
+        # Check that the CreateFleet request contains priorities for each subnet
+        slurm_resume_log = "/var/log/parallelcluster/slurm_resume.log"
+        assert_msg_in_log(
+            remote_command_executor, slurm_resume_log, f"'SubnetId': '{public_subnets[0]}', 'Priority': 0.0"
+        )
+        assert_msg_in_log(
+            remote_command_executor, slurm_resume_log, f"'SubnetId': '{public_subnets[1]}', 'Priority': 1.0"
+        )
+
         subnet_ids = get_compute_nodes_subnet_ids(cluster.cfn_name, region, node_type="Compute", queue_name=queue)
         with soft_assertions():
             for subnet_id in subnet_ids:
-                assert_that(subnet_id).is_equal_to(public_subnets[0])
-
-    # Check that the CreateFleet request contains priorities for each subnet
-    slurm_resume_log = "/var/log/parallelcluster/slurm_resume.log"
-    assert_msg_in_log(remote_command_executor, slurm_resume_log, f"'SubnetId': '{public_subnets[0]}', 'Priority': 0.0")
-    assert_msg_in_log(remote_command_executor, slurm_resume_log, f"'SubnetId': '{public_subnets[1]}', 'Priority': 1.0")
+                assert_that(subnet_id).described_as(
+                    "EC2 did not honor the subnet priorities in the CreateFleet request"
+                ).is_equal_to(public_subnets[0])
