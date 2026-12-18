@@ -51,7 +51,6 @@ REQUIRES = [
     "aws-cdk.aws-cloudformation~=" + CDK_VERSION,
     "connexion~=2.15.1",
     "jmespath~=1.0",
-    "jsii==1.85.0",
     "werkzeug~=3.1",
     "flask~=3.1.0",
     "packaging~=25.0",
