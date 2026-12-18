@@ -12,7 +12,7 @@ CHANGELOG
 - Allow only root and the kernel to connect to NFS servers (port 2049) from the cluster nodes. Mounted file systems are
   not affected, but NFS clients that run as a non-root user can no longer connect.
 - Restrict IAM permissions of compute and login nodes to only write some entries in DynamoDB table of the cluster.
-- Remove unused dependencies on `setuptools` and `jinja2` from the pcluster CLI.
+- Remove unused dependencies on `setuptools` and `jinja2`, and the `jsii` version pin, from the pcluster CLI.
 
 3.16.4
 ------
