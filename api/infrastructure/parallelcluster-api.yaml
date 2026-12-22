@@ -137,11 +137,12 @@ Globals:
             Principal: '*'
             Condition:
               StringNotLike:
-                # This allows also creds assumed through sts for the ParallelClusterApiUserRole role
+                # aws:PrincipalArn is the role ARN also for the sessions of the role, so it is matched exactly.
+                # The ARN is built from the role name because referencing the role would create a circular dependency.
                 aws:PrincipalArn: !If
                   - CreateApiUserRoleCondition
                   - !Sub
-                    - arn:${AWS::Partition}:*::${AWS::AccountId}:*/${IAMRoleAndPolicyPrefix}PCAPIUserRole-${StackIdSuffix}*
+                    - arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${IAMRoleAndPolicyPrefix}PCAPIUserRole-${StackIdSuffix}
                     - { StackIdSuffix: !Select [2, !Split ['/', !Ref 'AWS::StackId']] }
                   - '*'
     TracingEnabled: True
