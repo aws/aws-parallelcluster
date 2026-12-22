@@ -19,6 +19,7 @@ import os
 import textwrap
 from builtins import str
 from functools import partial
+from shlex import quote as cmd_quote
 from typing import List
 
 from argparse import ArgumentParser, Namespace, RawDescriptionHelpFormatter
@@ -31,19 +32,12 @@ LOGGER = logging.getLogger(__name__)
 
 
 def _ssh(args, extra_args):
-    # FIXME we should remove the dependency to pipes as it is deprecated (pointed out by PyLint deprecated-module).
-    # pylint: disable=import-outside-toplevel,deprecated-module
     """
     Execute an SSH command to the head node instance, according to the [aliases] section if there.
 
     :param args: pcluster CLI args
     :param extra_args: pcluster CLI extra_args
     """
-    try:
-        from shlex import quote as cmd_quote
-    except ImportError:
-        from pipes import quote as cmd_quote
-
     try:
         head_node = Cluster(args.cluster_name).head_node_instance
     except Exception as e:

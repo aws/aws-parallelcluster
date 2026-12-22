@@ -106,6 +106,7 @@ class Pool(Construct):
             self._shared_storage_infos,
             self._pool.name,
             f"{self._login_nodes_stack_id}-AutoScalingGroup",
+            log_group_name=self._log_group.log_group_name if self._log_group else None,
         )
         self._instance_profile = self._iam_resource.instance_profile
         self._instance_role = self._iam_resource.instance_role

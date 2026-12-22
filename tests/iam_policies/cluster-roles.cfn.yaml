@@ -63,12 +63,25 @@ Resources:
         Version: '2012-10-17'
       Path: /parallelcluster/
       ManagedPolicyArns:
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: HeadNodeRoleSlurmPolicy
           PolicyDocument:
             Statement:
+              # CloudWatch agent permissions: push logs to the cluster log groups and publish the head node metrics
+              - Action:
+                  - logs:CreateLogStream
+                  - logs:DescribeLogStreams
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/parallelcluster/*
+                Effect: Allow
+              - Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Effect: Allow
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: CWAgent
               - Action:
                   - s3:GetObject
                   - s3:GetObjectVersion
@@ -151,12 +164,19 @@ Resources:
         Version: '2012-10-17'
       Path: /parallelcluster/
       ManagedPolicyArns:
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: ComputeNodeRoleSlurmPolicy
           PolicyDocument:
             Statement:
+              # CloudWatch agent permissions: push logs to the cluster log groups
+              - Action:
+                  - logs:CreateLogStream
+                  - logs:DescribeLogStreams
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/parallelcluster/*
+                Effect: Allow
               - Action:
                   - dynamodb:Query
                   - dynamodb:UpdateItem

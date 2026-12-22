@@ -802,14 +802,66 @@ class NetworkLoadBalancerListenerAssertion:
 
 
 class IamRoleAssertion:
-    def __init__(self, expected_managed_policy_arn: str):
-        self.expected_managed_policy_arn = expected_managed_policy_arn
+    def __init__(self, expected_managed_policy_arns: List[str]):
+        self.expected_managed_policy_arns = expected_managed_policy_arns
 
     def assert_iam_role_properties(self, template, resource_name: str):
         resource = template["Resources"][resource_name]
         assert resource["Type"] == "AWS::IAM::Role"
         properties = resource["Properties"]
-        assert properties["ManagedPolicyArns"][0] == self.expected_managed_policy_arn
+        assert_that(sorted(properties.get("ManagedPolicyArns", []))).is_equal_to(
+            sorted(self.expected_managed_policy_arns)
+        )
+
+
+def _region_account_arn(service: str, resource: str) -> Dict[str, Any]:
+    """Return the partition-aware ARN, as rendered by CDK, of a resource in the stack region and account."""
+    return {
+        "Fn::Join": [
+            "",
+            [
+                "arn:",
+                {"Ref": "AWS::Partition"},
+                f":{service}:",
+                {"Ref": "AWS::Region"},
+                ":",
+                {"Ref": "AWS::AccountId"},
+                f":{resource}",
+            ],
+        ]
+    }
+
+
+def get_expected_cloudwatch_agent_policy_statements(
+    log_group_name: str, publish_metrics: bool = False
+) -> List[Dict[str, Any]]:
+    """
+    Return the CloudWatch agent statements expected in the policies of the node roles.
+
+    Every node role can push logs to the cluster log group, only the head node role can publish metrics.
+    """
+    statements = [
+        {
+            "Action": ["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"],
+            "Effect": "Allow",
+            "Resource": [
+                _region_account_arn("logs", f"log-group:{log_group_name}"),
+                _region_account_arn("logs", f"log-group:{log_group_name}:*"),
+            ],
+            "Sid": "CloudWatchAgentLogs",
+        },
+    ]
+    if publish_metrics:
+        statements.append(
+            {
+                "Action": "cloudwatch:PutMetricData",
+                "Condition": {"StringEquals": {"cloudwatch:namespace": "CWAgent"}},
+                "Effect": "Allow",
+                "Resource": "*",
+                "Sid": "CloudWatchAgentMetrics",
+            }
+        )
+    return statements
 
 
 class IamPolicyAssertion:
@@ -852,9 +904,12 @@ class IamPolicyAssertion:
                 NetworkLoadBalancerAssertion(expected_vpc_id="subnet-12345678", expected_internet_facing=True),
                 TargetGroupAssertion(expected_health_check="TCP", expected_port=22, expected_protocol="TCP"),
                 NetworkLoadBalancerListenerAssertion(expected_port=22, expected_protocol="TCP"),
-                IamRoleAssertion(expected_managed_policy_arn="arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"),
+                IamRoleAssertion(expected_managed_policy_arns=[]),
                 IamPolicyAssertion(
-                    expected_statements=[
+                    expected_statements=get_expected_cloudwatch_agent_policy_statements(
+                        "/aws/parallelcluster/clustername-202401151530"
+                    )
+                    + [
                         {
                             "Action": "ec2:DescribeInstanceAttribute",
                             "Effect": "Allow",
@@ -962,6 +1017,7 @@ class IamPolicyAssertion:
         ),
     ],
 )
+@freeze_time("2024-01-15T15:30:45")
 def test_login_nodes_traffic_management_resources_values_properties(
     mocker,
     config_file_name,
@@ -1018,6 +1074,65 @@ def test_login_nodes_traffic_management_resources_values_properties(
             lt_assertion.assert_iam_role_properties(asset_content_iam_role, role_id)
         elif isinstance(lt_assertion, IamPolicyAssertion):
             lt_assertion.assert_iam_policy_properties(asset_content_iam_policy, policies_id)
+
+
+@freeze_time("2024-01-15T15:30:45")
+@pytest.mark.parametrize(
+    "cw_logs_enabled, existing_log_group_name, expected_log_group_name",
+    [
+        pytest.param(True, None, "/aws/parallelcluster/clustername-202401151530", id="create"),
+        pytest.param(
+            True,
+            "/aws/parallelcluster/clustername-202301010000",
+            "/aws/parallelcluster/clustername-202301010000",
+            id="update keeps the existing log group",
+        ),
+        pytest.param(False, None, None, id="cloudwatch logs disabled"),
+    ],
+)
+def test_cloudwatch_agent_permissions(
+    mocker, test_datadir, cw_logs_enabled, existing_log_group_name, expected_log_group_name
+):
+    """
+    Verify the CloudWatch agent permissions of the node roles.
+
+    No node role gets CloudWatchAgentServerPolicy. When CloudWatch logs are enabled, every node role can push logs
+    to the cluster log group and only the head node role can publish metrics.
+    """
+    mock_aws_api(mocker, mock_instance_type_info=False)
+    mocker.patch("pcluster.aws.ec2.Ec2Client.get_instance_type_info", side_effect=_mock_instance_type_info)
+    mock_bucket(mocker)
+    mock_bucket_object_utils(mocker)
+
+    input_yaml = load_yaml_dict(test_datadir / "config.yaml")
+    input_yaml["Monitoring"] = {"Logs": {"CloudWatch": {"Enabled": cw_logs_enabled}}}
+    cluster_config = ClusterSchema(cluster_name="clustername").load(input_yaml)
+    generated_template, cdk_assets = CDKTemplateBuilder().build_cluster_template(
+        cluster_config=cluster_config,
+        bucket=dummy_cluster_bucket(),
+        stack_name="clustername",
+        log_group_name=existing_log_group_name,
+    )
+
+    def _get_cw_agent_statements(template, policies_id):
+        statements = template["Resources"][policies_id]["Properties"]["PolicyDocument"]["Statement"]
+        return [statement for statement in statements if statement.get("Sid", "").startswith("CloudWatch")]
+
+    # Head, compute and login nodes: the managed policy is never attached,
+    # the minimal statements are added only if CloudWatch logs are enabled
+    templates_by_suffix = {"HeadNode": (generated_template, True)}
+    for suffix in ["15b342af42246b70", "A50bdea9651dc48c"]:
+        templates_by_suffix[suffix] = (get_asset_content_with_resource_name(cdk_assets, f"Role{suffix}"), False)
+    for suffix, (template, publish_metrics) in templates_by_suffix.items():
+        role_id = f"Role{suffix}"
+        policies_id = f"ParallelClusterPolicies{suffix}"
+        expected_cw_agent_statements = (
+            get_expected_cloudwatch_agent_policy_statements(expected_log_group_name, publish_metrics)
+            if cw_logs_enabled
+            else []
+        )
+        IamRoleAssertion(expected_managed_policy_arns=[]).assert_iam_role_properties(template, role_id)
+        assert_that(_get_cw_agent_statements(template, policies_id)).is_equal_to(expected_cw_agent_statements)
 
 
 @pytest.mark.parametrize(

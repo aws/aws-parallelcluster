@@ -13,7 +13,7 @@
 import abc
 from hashlib import sha1, sha256
 from importlib.resources import files  # nosemgrep: python.lang.compatibility.python37.python37-compatibility-importlib2
-from typing import List, Union
+from typing import List, Optional, Union
 
 from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_iam as iam
@@ -53,7 +53,6 @@ from pcluster.utils import (
     get_installed_version,
     get_needed_ultraserver_capacity_block_statuses,
     get_resource_name_from_resource_arn,
-    policy_name_to_arn,
     split_resource_prefix,
 )
 
@@ -415,6 +414,9 @@ def has_ultraserver_instance(cr_target):
 class NodeIamResourcesBase(Construct):
     """Abstract construct defining IAM resources for a cluster node."""
 
+    # Whether the CloudWatch agent of the node publishes metrics.
+    _publish_cw_agent_metrics = False
+
     def __init__(
         self,
         scope: Construct,
@@ -423,9 +425,11 @@ class NodeIamResourcesBase(Construct):
         node: Union[HeadNode, BaseQueue, LoginNodesPool],
         shared_storage_infos: dict,
         name: str,
+        log_group_name: Optional[str] = None,
     ):
         super().__init__(scope, id)
         self._config = config
+        self._log_group_name = log_group_name
         self.instance_role = None
 
         self._add_role_and_policies(node, shared_storage_infos, name)
@@ -480,8 +484,6 @@ class NodeIamResourcesBase(Construct):
             self._config.cluster_name, self._config, name, iam_type="AWS::IAM::Role"
         )
         additional_iam_policies = set(node.iam.additional_iam_policy_arns)
-        if self._config.monitoring.logs.cloud_watch.enabled:
-            additional_iam_policies.add(policy_name_to_arn("CloudWatchAgentServerPolicy"))
         return iam.CfnRole(
             Stack.of(self),
             name,
@@ -514,7 +516,9 @@ class NodeIamResourcesBase(Construct):
             Stack.of(self),
             name,
             policy_name=policy_name or "parallelcluster",
-            policy_document=iam.PolicyDocument(statements=self._build_policy() + common_policies),
+            policy_document=iam.PolicyDocument(
+                statements=self._build_cloudwatch_agent_policy() + self._build_policy() + common_policies
+            ),
             roles=[role_ref],
         )
 
@@ -620,6 +624,44 @@ class NodeIamResourcesBase(Construct):
     def _format_arn(self, **kwargs):
         return Stack.of(self).format_arn(**kwargs)
 
+    def _build_cloudwatch_agent_policy(self) -> List[iam.PolicyStatement]:
+        """
+        Return the minimal statements required by the CloudWatch agent configured by ParallelCluster.
+
+        The agent pushes the node log files to log streams of the cluster log group, which is created by the
+        cluster stack together with its retention policy. Nodes with _publish_cw_agent_metrics also publish
+        metrics in the CWAgent namespace.
+        Return no statement when CloudWatch logging is disabled.
+        """
+        if not self._config.monitoring.logs.cloud_watch.enabled:
+            return []
+        log_group_arn = self._format_arn(
+            service="logs",
+            resource="log-group",
+            arn_format=ArnFormat.COLON_RESOURCE_NAME,
+            resource_name=self._log_group_name,
+        )
+        statements = [
+            iam.PolicyStatement(
+                sid="CloudWatchAgentLogs",
+                actions=["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"],
+                effect=iam.Effect.ALLOW,
+                # The second ARN matches the log streams of the log group and the log group ARN with the ":*" suffix.
+                resources=[log_group_arn, f"{log_group_arn}:*"],
+            ),
+        ]
+        if self._publish_cw_agent_metrics:
+            statements.append(
+                iam.PolicyStatement(
+                    sid="CloudWatchAgentMetrics",
+                    actions=["cloudwatch:PutMetricData"],
+                    effect=iam.Effect.ALLOW,
+                    resources=["*"],
+                    conditions={"StringEquals": {"cloudwatch:namespace": "CWAgent"}},
+                )
+            )
+        return statements
+
     @abc.abstractmethod
     def _build_policy(self) -> List[iam.PolicyStatement]:
         pass
@@ -627,6 +669,8 @@ class NodeIamResourcesBase(Construct):
 
 class HeadNodeIamResources(NodeIamResourcesBase):
     """Construct defining IAM resources for the head node."""
+
+    _publish_cw_agent_metrics = True
 
     def __init__(
         self,
@@ -637,9 +681,10 @@ class HeadNodeIamResources(NodeIamResourcesBase):
         shared_storage_infos: dict,
         name: str,
         cluster_bucket: S3Bucket,
+        log_group_name: Optional[str] = None,
     ):
         self._cluster_bucket = cluster_bucket
-        super().__init__(scope, id, config, node, shared_storage_infos, name)
+        super().__init__(scope, id, config, node, shared_storage_infos, name, log_group_name)
 
     def _build_policy(self) -> List[iam.PolicyStatement]:
         policy = [
@@ -939,9 +984,10 @@ class LoginNodesIamResources(NodeIamResourcesBase):
         shared_storage_infos: dict,
         name: str,
         auto_scaling_group_name: str,
+        log_group_name: Optional[str] = None,
     ):
         self._auto_scaling_group_name = auto_scaling_group_name
-        super().__init__(scope, id, config, node, shared_storage_infos, name)
+        super().__init__(scope, id, config, node, shared_storage_infos, name, log_group_name)
 
     def _build_policy(self) -> List[iam.PolicyStatement]:
         return [
@@ -1034,8 +1080,9 @@ class ComputeNodeIamResources(NodeIamResourcesBase):
         node: Union[HeadNode, BaseQueue, LoginNodesPool],
         shared_storage_infos: dict,
         name: str,
+        log_group_name: Optional[str] = None,
     ):
-        super().__init__(scope, id, config, node, shared_storage_infos, name)
+        super().__init__(scope, id, config, node, shared_storage_infos, name, log_group_name)
 
     def _build_policy(self) -> List[iam.PolicyStatement]:
         return [
