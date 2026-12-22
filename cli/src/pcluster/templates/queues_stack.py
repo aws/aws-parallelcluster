@@ -97,11 +97,18 @@ class QueuesStack(NestedStack):
         self._add_resources()
 
     @staticmethod
-    def _get_placement_group_for_compute_resource(queue, managed_placement_groups, compute_resource) -> str:
+    def _get_placement_group_for_compute_resource(
+        queue, managed_placement_groups, compute_resource
+    ) -> ec2.CfnLaunchTemplate.PlacementProperty:
         placement_group_settings = queue.get_placement_group_settings_for_compute_resource(compute_resource)
-        placement_group_key = placement_group_settings.get("key")
-        managed = placement_group_settings.get("is_managed")
-        return managed_placement_groups[placement_group_key].ref if managed else placement_group_key
+        if placement_group_settings.get("is_managed"):
+            managed_placement_group = managed_placement_groups[placement_group_settings.get("key")]
+            return ec2.CfnLaunchTemplate.PlacementProperty(group_name=managed_placement_group.ref)
+        # EC2 does not accept GroupId and GroupName together: pass only the one placement selects, as the dry run does
+        placement = queue.get_chosen_placement_group_setting_for_compute_resource(compute_resource).placement
+        return ec2.CfnLaunchTemplate.PlacementProperty(
+            group_name=placement.get("GroupName"), group_id=placement.get("GroupId")
+        )
 
     @property
     def stack_name(self):
@@ -314,7 +321,7 @@ class QueuesStack(NestedStack):
                     AWSApi.instance().ec2.describe_image(self._config.image_dict[queue.name]).device_name,
                 ),
                 network_interfaces=compute_lt_nw_interfaces,
-                placement=ec2.CfnLaunchTemplate.PlacementProperty(group_name=placement_group),
+                placement=placement_group,
                 image_id=self._config.image_dict[queue.name],
                 iam_instance_profile=ec2.CfnLaunchTemplate.IamInstanceProfileProperty(
                     name=instance_profiles[queue.name]

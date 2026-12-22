@@ -258,8 +258,7 @@ class PlacementGroupNamingValidator(Validator):
                 "set either Id or Name but not both.",
                 FailureLevel.ERROR,
             )
-        identifier = placement_group.name or placement_group.id
-        if identifier:
+        if placement_group.assignment:
             if placement_group.enabled is False:
                 self._add_failure(
                     "The PlacementGroup feature must be enabled (Enabled: true) in order "
@@ -270,7 +269,9 @@ class PlacementGroupNamingValidator(Validator):
                 )
             else:
                 try:
-                    AWSApi.instance().ec2.describe_placement_group(identifier)
+                    AWSApi.instance().ec2.describe_placement_group(
+                        group_name=placement_group.name, group_id=placement_group.id
+                    )
                 except AWSClientError as e:
                     self._add_failure(str(e), FailureLevel.ERROR)
 
@@ -772,9 +773,10 @@ class PlacementGroupCapacityReservationValidator(Validator):
                     else:
                         open_or_targeted = True
             if not (pg_match or open_or_targeted):
+                placement_group_label = f"provided '{chosen_pg}'" if chosen_pg else "managed by ParallelCluster"
                 self._add_failure(
-                    f"The placement group provided '{chosen_pg}' targets the '{instance_type}' instance type but there "
-                    f"are no ODCRs included in the resource group that target that instance type.",
+                    f"The placement group {placement_group_label} targets the '{instance_type}' instance type but "
+                    f"there are no ODCRs included in the resource group that target that instance type.",
                     FailureLevel.ERROR,
                 )
             elif open_or_targeted:
@@ -802,12 +804,25 @@ class PlacementGroupCapacityReservationValidator(Validator):
             # If the user omitted a placement group and the capacity reservation has a placement group,
             # then it is ok to rely on the reservation placement group.
             if capacity_reservations:
-                if placement_group:
+                if placement_group and placement_group.enabled_or_assigned:
+                    # None for a placement group managed by ParallelCluster, which no capacity reservation targets
+                    chosen_pg = placement_group.name
+                    if placement_group.id:
+                        # The placement group of a capacity reservation is only exposed as an ARN, hence by name,
+                        # so a group given by id has to be resolved into its name to be compared with it.
+                        try:
+                            chosen_pg = AWSApi.instance().ec2.describe_placement_group(group_id=placement_group.id)[
+                                "PlacementGroups"
+                            ][0]["GroupName"]
+                        except AWSClientError:
+                            # The placement group cannot be described, which PlacementGroupNamingValidator already
+                            # reports: there is nothing to compare the capacity reservations against.
+                            return
                     self._validate_chosen_pg(
                         subnet=subnet,
                         instance_types=instance_types,
                         capacity_reservations=capacity_reservations,
-                        chosen_pg=placement_group,
+                        chosen_pg=chosen_pg,
                     )
 
 

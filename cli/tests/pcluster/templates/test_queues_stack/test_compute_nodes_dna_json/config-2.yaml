@@ -19,6 +19,8 @@ Scheduling:
     Networking:
       SubnetIds:
       - subnet-12345678
+      PlacementGroup:
+        Id: pg-08ffdeae747b4a0f1
 DirectoryService:
   DomainName: corp.pcluster.com
   DomainAddr: ldaps://corp.pcluster.com

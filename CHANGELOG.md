@@ -10,6 +10,8 @@ CHANGELOG
   `CWAgent` namespace. If a customization fails because of missing permissions, add them with
   `Iam/AdditionalIamPolicies`.
 - Remove unused dependencies on `setuptools` and `jinja2`, and the `jsii` version pin, from the pcluster CLI.
+- `PlacementGroup/Id` only accepts the id of a placement group: use `PlacementGroup/Name` to assign one by name.
+  A cluster configuration carrying a name under `PlacementGroup/Id` is rejected.
 
 3.16.4
 ------

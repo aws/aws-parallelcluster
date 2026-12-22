@@ -67,9 +67,30 @@ mock_compute_resources = [
     SlurmComputeResource(
         instance_type="test",
         name="test5",
-        networking=SlurmComputeResourceNetworking(placement_group=PlacementGroup(id="test")),
+        networking=SlurmComputeResourceNetworking(placement_group=PlacementGroup(id="pg-0123456789abcdef0")),
     ),
 ]
+
+
+@pytest.mark.parametrize(
+    "placement_group, expected_assignment, expected_placement",
+    [
+        (PlacementGroup(implied=True), None, {}),
+        (PlacementGroup(enabled=True), None, {}),
+        (PlacementGroup(name="test-pg"), "test-pg", {"GroupName": "test-pg"}),
+        (PlacementGroup(id="pg-08ffdeae747b4a0f1"), "pg-08ffdeae747b4a0f1", {"GroupId": "pg-08ffdeae747b4a0f1"}),
+        # Setting both is rejected by PlacementGroupNamingValidator
+        (
+            PlacementGroup(name="test-pg", id="pg-08ffdeae747b4a0f1"),
+            "pg-08ffdeae747b4a0f1",
+            {"GroupId": "pg-08ffdeae747b4a0f1"},
+        ),
+    ],
+)
+def test_placement_group_assignment_and_placement(placement_group, expected_assignment, expected_placement):
+    assert_that(placement_group.assignment).is_equal_to(expected_assignment)
+    assert_that(placement_group.placement).is_equal_to(expected_placement)
+
 
 network_test_parameters = [
     (
@@ -557,7 +578,7 @@ class TestBaseClusterConfig:
                     {"key": "queue-test2", "is_managed": True},
                     {"key": None, "is_managed": False},
                     {"key": "test", "is_managed": False},
-                    {"key": "test", "is_managed": False},
+                    {"key": "pg-0123456789abcdef0", "is_managed": False},
                 ],
             ),
             (
@@ -571,7 +592,7 @@ class TestBaseClusterConfig:
                     {"key": "queue-test2", "is_managed": True},
                     {"key": None, "is_managed": False},
                     {"key": "test", "is_managed": False},
-                    {"key": "test", "is_managed": False},
+                    {"key": "pg-0123456789abcdef0", "is_managed": False},
                 ],
             ),
             (
@@ -585,7 +606,7 @@ class TestBaseClusterConfig:
                     {"key": "queue-test2", "is_managed": True},
                     {"key": None, "is_managed": False},
                     {"key": "test", "is_managed": False},
-                    {"key": "test", "is_managed": False},
+                    {"key": "pg-0123456789abcdef0", "is_managed": False},
                 ],
             ),
             (
@@ -599,7 +620,24 @@ class TestBaseClusterConfig:
                     {"key": "queue-test2", "is_managed": True},
                     {"key": None, "is_managed": False},
                     {"key": "test", "is_managed": False},
+                    {"key": "pg-0123456789abcdef0", "is_managed": False},
+                ],
+            ),
+            # A group given by id is flagged as such, so that it can be referenced by id
+            (
+                dict(
+                    name="queue",
+                    networking=SlurmQueueNetworking(
+                        subnet_ids=[], placement_group=PlacementGroup(id="pg-08ffdeae747b4a0f1")
+                    ),
+                    compute_resources=mock_compute_resources,
+                ),
+                [
+                    {"key": "pg-08ffdeae747b4a0f1", "is_managed": False},
+                    {"key": "queue-test2", "is_managed": True},
+                    {"key": None, "is_managed": False},
                     {"key": "test", "is_managed": False},
+                    {"key": "pg-0123456789abcdef0", "is_managed": False},
                 ],
             ),
         ],
