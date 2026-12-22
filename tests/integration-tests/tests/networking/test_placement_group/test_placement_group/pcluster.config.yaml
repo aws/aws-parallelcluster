@@ -29,6 +29,16 @@ Scheduling:
             - InstanceType: {{ instance }}
       Networking:
         PlacementGroup:
-          Id: {{ placement_group }}
+          Name: {{ placement_group }}
+        SubnetIds:
+          - {{ private_subnet_id }}
+    - Name: existing-by-id
+      ComputeResources:
+        - Name: compute-resource-2
+          Instances:
+            - InstanceType: {{ instance }}
+      Networking:
+        PlacementGroup:
+          Id: {{ placement_group_id }}
         SubnetIds:
           - {{ private_subnet_id }}

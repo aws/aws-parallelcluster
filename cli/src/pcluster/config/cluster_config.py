@@ -815,15 +815,24 @@ class PlacementGroup(Resource):
         super().__init__(**kwargs)
         self.enabled = Resource.init_param(enabled)
         self.name = Resource.init_param(name)
-        self.id = Resource.init_param(id)  # Duplicate of name
+        self.id = Resource.init_param(id)
 
     def _register_validators(self, context: ValidatorContext = None):  # noqa: D102 #pylint: disable=unused-argument
         self._register_validator(PlacementGroupNamingValidator, placement_group=self)
 
     @property
     def assignment(self) -> str:
-        """Check if the placement group has a name or id and get it, preferring the name if it exists."""
-        return self.name or self.id
+        """Return the id or the name of the placement group, whichever is set."""
+        return self.id or self.name
+
+    @property
+    def placement(self) -> dict:
+        """Return the EC2 Placement parameters referencing this placement group, empty if none is assigned."""
+        if self.id:
+            return {"GroupId": self.id}
+        if self.name:
+            return {"GroupName": self.name}
+        return {}
 
     @property
     def enabled_or_assigned(self):
@@ -3176,9 +3185,7 @@ class SlurmClusterConfig(BaseClusterConfig):
                     )
                     self._register_validator(
                         PlacementGroupCapacityReservationValidator,
-                        placement_group=queue.get_placement_group_settings_for_compute_resource(compute_resource).get(
-                            "key"
-                        ),
+                        placement_group=queue.get_chosen_placement_group_setting_for_compute_resource(compute_resource),
                         odcr=cr_target,
                         subnet=queue.networking.subnet_ids[0],
                         instance_types=compute_resource.instance_types,

@@ -32,6 +32,7 @@ from pcluster.schemas.cluster_schema import (
     LoginNodesImageSchema,
     LoginNodesPoolSchema,
     LoginNodesSshSchema,
+    PlacementGroupSchema,
     QueueEphemeralVolumeSchema,
     QueueNetworkingSchema,
     QueueRootVolumeSchema,
@@ -568,6 +569,36 @@ def test_subnet_id_validator_head_node(subnet_id, expected_message):
 def test_subnet_id_validator_slurm(subnet_ids, expected_message):
     """Verify that subnet ids behaves as expected when parsed in a config file."""
     _validate_and_assert_error(SlurmQueueNetworkingSchema(), {"SubnetIds": subnet_ids}, expected_message)
+
+
+@pytest.mark.parametrize(
+    "placement_group_id, expected_message",
+    [
+        ("pg-0123abcd", None),
+        ("pg-0123456789abcdef0", None),
+        # A placement group name is not accepted as an id: it has to be given through Name
+        ("my-placement-group", "does not match expected pattern"),
+        ("", "does not match expected pattern"),
+        ("pg-0123abc", "does not match expected pattern"),
+        ("pg-0123456789abcdef", "does not match expected pattern"),
+        ("pg-0123456789abcdef01", "does not match expected pattern"),
+        ("pg-0123456789ABCDEF0", "does not match expected pattern"),
+        ("pg-0123456789abcdefg", "does not match expected pattern"),
+        ("0123456789abcdef0", "does not match expected pattern"),
+    ],
+)
+def test_placement_group_id_validator(placement_group_id, expected_message):
+    """Verify that PlacementGroup/Id only accepts a placement group id."""
+    _validate_and_assert_error(PlacementGroupSchema(), {"Id": placement_group_id}, expected_message)
+
+
+@pytest.mark.parametrize(
+    "placement_group_name",
+    ["my-placement-group", "pg-0123456789abcdef0", "a" * 256, "placement-group-\u00e9"],
+)
+def test_placement_group_name_not_constrained(placement_group_name):
+    """Verify that PlacementGroup/Name is not constrained by the schema: its existence is validated against EC2."""
+    _validate_and_assert_error(PlacementGroupSchema(), {"Name": placement_group_name}, None)
 
 
 @pytest.mark.parametrize(

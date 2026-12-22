@@ -245,7 +245,7 @@ def expected_placement_group_configuration(response_type, existing_placement_gro
         "default": {"response": "", "configuration": {"enabled": True}},
         "custom": {
             "response": existing_placement_group,
-            "configuration": {"enabled": True, "id": existing_placement_group},
+            "configuration": {"enabled": True, "name": existing_placement_group},
         },
         "none": {"response": None, "configuration": None},
     }
@@ -382,7 +382,7 @@ def assert_config_contains_expected_values(
     :param placement_group_config: Dictionary describing the placement_group configuration
         {
             "enabled": True,
-            "id": <PlacementGroupName>
+            "name": <PlacementGroupName>
         }
     """
     with open(config_path, encoding="utf-8") as conf_file:
@@ -443,11 +443,11 @@ def assert_config_contains_expected_values(
                     "expected_value": placement_group_config["enabled"],
                 }
             )
-        if "id" in placement_group_config:
+        if "name" in placement_group_config:
             param_validators.append(
                 {
-                    "parameter_path": ["Scheduling", "SlurmQueues", 0, "Networking", "PlacementGroup", "Id"],
-                    "expected_value": placement_group_config["id"],
+                    "parameter_path": ["Scheduling", "SlurmQueues", 0, "Networking", "PlacementGroup", "Name"],
+                    "expected_value": placement_group_config["name"],
                 }
             )
     for validator in param_validators:
