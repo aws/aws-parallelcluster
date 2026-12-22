@@ -43,6 +43,8 @@ logging.basicConfig(format="%(asctime)s - %(levelname)s - %(module)s - %(message
 START_TIME = time.time()
 START_TIME_ISO = datetime.datetime.fromtimestamp(START_TIME).isoformat()
 
+URL_CHECK_TIMEOUT_SECONDS = 30
+
 LOGS_DIR = "{0}.logs".format(START_TIME)
 OUT_DIR = "{0}.out".format(START_TIME)
 
@@ -564,7 +566,10 @@ def _is_url(value):
                     bucket_name, object_name = match.group(1), match.group(2)
                     boto3.client("s3").head_object(Bucket=bucket_name, Key=object_name)
             else:
-                urllib.request.urlopen(value)
+                # Without a timeout, a server that stops sending blocks argument parsing forever
+                # and the retry never fires.
+                with urllib.request.urlopen(value, timeout=URL_CHECK_TIMEOUT_SECONDS):
+                    pass
             return value
         except Exception as e:
             raise argparse.ArgumentTypeError(f"'{value}' is not a valid url:{e}")
