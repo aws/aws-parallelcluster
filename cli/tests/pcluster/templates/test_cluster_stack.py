@@ -976,7 +976,27 @@ class IamPolicyAssertion:
                             "Sid": "CloudFormation",
                         },
                         {
-                            "Action": ["dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:GetItem"],
+                            "Action": "dynamodb:GetItem",
+                            "Effect": "Allow",
+                            "Resource": {
+                                "Fn::Join": [
+                                    "",
+                                    [
+                                        "arn:",
+                                        {"Ref": "AWS::Partition"},
+                                        ":dynamodb:",
+                                        {"Ref": "AWS::Region"},
+                                        ":",
+                                        {"Ref": "AWS::AccountId"},
+                                        ":table/parallelcluster-clustername",
+                                    ],
+                                ]
+                            },
+                            "Sid": "DynamoDBTableRead",
+                        },
+                        {
+                            "Action": ["dynamodb:UpdateItem", "dynamodb:PutItem"],
+                            "Condition": {"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["CLUSTER_CONFIG.i-*"]}},
                             "Effect": "Allow",
                             "Resource": {
                                 "Fn::Join": [

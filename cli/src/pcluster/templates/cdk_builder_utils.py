@@ -36,6 +36,7 @@ from pcluster.config.cluster_config import (
 )
 from pcluster.config.common import SharedStorageType
 from pcluster.constants import (
+    CLUSTER_CONFIG_DYNAMODB_KEY_PREFIX,
     COOKBOOK_PACKAGES_VERSIONS,
     CW_LOGS_RETENTION_DAYS_DEFAULT,
     IAM_ROLE_PATH,
@@ -624,6 +625,35 @@ class NodeIamResourcesBase(Construct):
     def _format_arn(self, **kwargs):
         return Stack.of(self).format_arn(**kwargs)
 
+    def _build_cluster_table_policy(self) -> List[iam.PolicyStatement]:
+        """
+        Return the statements for compute and login nodes on the cluster table.
+
+        The nodes read the table and write only the item that reports their own cluster config version,
+        whose key is CLUSTER_CONFIG.<instance-id>. The other items are written by the head node.
+        """
+        table_arn = self._format_arn(
+            service="dynamodb",
+            resource=f"table/{PCLUSTER_DYNAMODB_PREFIX}{Stack.of(self).stack_name}",
+        )
+        return [
+            iam.PolicyStatement(
+                sid="DynamoDBTableRead",
+                actions=["dynamodb:GetItem"],
+                effect=iam.Effect.ALLOW,
+                resources=[table_arn],
+            ),
+            iam.PolicyStatement(
+                sid="DynamoDBTable",
+                actions=["dynamodb:UpdateItem", "dynamodb:PutItem"],
+                effect=iam.Effect.ALLOW,
+                resources=[table_arn],
+                conditions={
+                    "ForAllValues:StringLike": {"dynamodb:LeadingKeys": [f"{CLUSTER_CONFIG_DYNAMODB_KEY_PREFIX}i-*"]}
+                },
+            ),
+        ]
+
     def _build_cloudwatch_agent_policy(self) -> List[iam.PolicyStatement]:
         """
         Return the minimal statements required by the CloudWatch agent configured by ParallelCluster.
@@ -1040,17 +1070,7 @@ class LoginNodesIamResources(NodeIamResourcesBase):
                     core.Aws.STACK_ID,
                 ],
             ),
-            iam.PolicyStatement(
-                sid="DynamoDBTable",
-                actions=["dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:GetItem"],
-                effect=iam.Effect.ALLOW,
-                resources=[
-                    self._format_arn(
-                        service="dynamodb",
-                        resource=f"table/{PCLUSTER_DYNAMODB_PREFIX}{Stack.of(self).stack_name}",
-                    )
-                ],
-            ),
+            *self._build_cluster_table_policy(),
             iam.PolicyStatement(
                 sid="DcvLicense",
                 actions=[
@@ -1115,17 +1135,7 @@ class ComputeNodeIamResources(NodeIamResourcesBase):
                 effect=iam.Effect.ALLOW,
                 resources=[core.Aws.STACK_ID],
             ),
-            iam.PolicyStatement(
-                sid="DynamoDBTable",
-                actions=["dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:GetItem"],
-                effect=iam.Effect.ALLOW,
-                resources=[
-                    self._format_arn(
-                        service="dynamodb",
-                        resource=f"table/{PCLUSTER_DYNAMODB_PREFIX}{Stack.of(self).stack_name}",
-                    )
-                ],
-            ),
+            *self._build_cluster_table_policy(),
         ]
 
 

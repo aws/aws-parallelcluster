@@ -194,6 +194,8 @@ PCLUSTER_IMAGE_ID_REGEX = r"^([a-zA-Z][a-zA-Z0-9-]{0,127})$"
 
 PCLUSTER_SLURM_DYNAMODB_PREFIX = "parallelcluster-slurm-"
 PCLUSTER_DYNAMODB_PREFIX = "parallelcluster-"
+# Key prefix of the items in which each node reports its cluster config version, followed by the instance id
+CLUSTER_CONFIG_DYNAMODB_KEY_PREFIX = "CLUSTER_CONFIG."
 PCLUSTER_PREFIX = "parallelcluster:"
 PCLUSTER_IMAGE_NAME_TAG = f"{PCLUSTER_PREFIX}image_name"
 PCLUSTER_IMAGE_ID_TAG = f"{PCLUSTER_PREFIX}image_id"
