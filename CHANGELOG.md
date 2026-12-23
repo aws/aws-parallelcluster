@@ -9,6 +9,8 @@ CHANGELOG
   inline policy that only allows pushing logs to the cluster log group and, on the head node, publishing metrics to the
   `CWAgent` namespace. If a customization fails because of missing permissions, add them with
   `Iam/AdditionalIamPolicies`.
+- Allow only root and the kernel to connect to NFS servers (port 2049) from the cluster nodes. Mounted file systems are
+  not affected, but NFS clients that run as a non-root user can no longer connect.
 
 3.16.4
 ------
