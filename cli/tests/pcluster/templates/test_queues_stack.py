@@ -64,11 +64,30 @@ from tests.pcluster.utils import get_asset_content_with_resource_name
                             "Sid": "CloudFormation",
                         },
                         {
+                            "Action": "dynamodb:GetItem",
+                            "Effect": "Allow",
+                            "Resource": {
+                                "Fn::Join": [
+                                    "",
+                                    [
+                                        "arn:",
+                                        {"Ref": "AWS::Partition"},
+                                        ":dynamodb:",
+                                        {"Ref": "AWS::Region"},
+                                        ":",
+                                        {"Ref": "AWS::AccountId"},
+                                        ":table/parallelcluster-clustername",
+                                    ],
+                                ]
+                            },
+                            "Sid": "DynamoDBTableRead",
+                        },
+                        {
                             "Action": [
                                 "dynamodb:UpdateItem",
                                 "dynamodb:PutItem",
-                                "dynamodb:GetItem",
                             ],
+                            "Condition": {"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["CLUSTER_CONFIG.i-*"]}},
                             "Effect": "Allow",
                             "Resource": {
                                 "Fn::Join": [
