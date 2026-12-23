@@ -623,7 +623,7 @@ def test_compute_ami_os_compatible_validator(mocker, image_id, os, ami_info, exp
     "placement_group, describe_placement_group_return, side_effect, expected_message",
     [
         (
-            PlacementGroup(enabled=True, id="test"),
+            PlacementGroup(enabled=True, id="pg-0123456789abcdef0"),
             {
                 "PlacementGroups": [
                     {"GroupName": "test", "State": "available", "Strategy": "cluster", "GroupId": "pg-0123"}
@@ -653,7 +653,7 @@ def test_compute_ami_os_compatible_validator(mocker, image_id, os, ami_info, exp
             None,
         ),
         (
-            PlacementGroup(id="test"),
+            PlacementGroup(id="pg-0123456789abcdef0"),
             {
                 "PlacementGroups": [
                     {"GroupName": "test", "State": "available", "Strategy": "cluster", "GroupId": "pg-0123"}
@@ -673,10 +673,13 @@ def test_compute_ami_os_compatible_validator(mocker, image_id, os, ami_info, exp
             None,
         ),
         (
-            PlacementGroup(id="test"),
+            PlacementGroup(id="pg-0123456789abcdef0"),
             None,
-            AWSClientError(function_name="describe_placement_group", message="The Placement Group 'test' is unknown"),
-            "The Placement Group 'test' is unknown",
+            AWSClientError(
+                function_name="describe_placement_group",
+                message="The Placement Group 'pg-0123456789abcdef0' is unknown",
+            ),
+            "The Placement Group 'pg-0123456789abcdef0' is unknown",
         ),
         (
             PlacementGroup(name="test"),
@@ -685,7 +688,7 @@ def test_compute_ami_os_compatible_validator(mocker, image_id, os, ami_info, exp
             "The Placement Group 'test' is unknown",
         ),
         (
-            PlacementGroup(enabled=False, id="test"),
+            PlacementGroup(enabled=False, id="pg-0123456789abcdef0"),
             {
                 "PlacementGroups": [
                     {"GroupName": "test", "State": "available", "Strategy": "cluster", "GroupId": "pg-0123"}
@@ -711,7 +714,7 @@ def test_compute_ami_os_compatible_validator(mocker, image_id, os, ami_info, exp
             "with the Name/Id given",
         ),
         (
-            PlacementGroup(enabled=True, id="test", name="test2"),
+            PlacementGroup(enabled=True, id="pg-0123456789abcdef0", name="test2"),
             {
                 "PlacementGroups": [
                     {"GroupName": "test", "State": "available", "Strategy": "cluster", "GroupId": "pg-0123"}
@@ -734,6 +737,28 @@ def test_placement_group_validator(
     )
     actual_failures = PlacementGroupNamingValidator().execute(placement_group=placement_group)
     assert_failure_messages(actual_failures, expected_message)
+
+
+@pytest.mark.parametrize(
+    "placement_group, expected_lookup",
+    [
+        # A group given by name is looked up by name
+        (PlacementGroup(enabled=True, name="test"), {"group_name": "test", "group_id": None}),
+        # A group given by id is looked up by id, since GroupNames only resolves names
+        (
+            PlacementGroup(enabled=True, id="pg-08ffdeae747b4a0f1"),
+            {"group_name": None, "group_id": "pg-08ffdeae747b4a0f1"},
+        ),
+    ],
+)
+def test_placement_group_validator_lookup(mocker, placement_group, expected_lookup):
+    mock_aws_api(mocker)
+    describe_placement_group = mocker.patch("pcluster.aws.ec2.Ec2Client.describe_placement_group")
+
+    actual_failures = PlacementGroupNamingValidator().execute(placement_group=placement_group)
+
+    assert_failure_messages(actual_failures, None)
+    describe_placement_group.assert_called_once_with(**expected_lookup)
 
 
 @pytest.mark.parametrize(
@@ -1423,7 +1448,7 @@ mock_capacity_reservations = [
             None,
         ),
         (
-            "mock-placement",
+            PlacementGroup(name="mock-placement"),
             CapacityReservationTarget(capacity_reservation_id="cr-123"),
             ["mock-subnet-2"],
             ["mock-type"],
@@ -1436,7 +1461,7 @@ mock_capacity_reservations = [
             "in a related placement group.",
         ),
         (
-            "test",
+            PlacementGroup(name="test"),
             CapacityReservationTarget(capacity_reservation_id="cr-123"),
             ["mock-subnet-3"],
             ["mock-type"],
@@ -1446,13 +1471,24 @@ mock_capacity_reservations = [
             "are no ODCRs included in the resource group that target that instance type.",
         ),
         (
-            "test-2",
+            PlacementGroup(name="test-2"),
             CapacityReservationTarget(capacity_reservation_id="cr-123"),
             ["mock-subnet-3"],
             ["mock-type"],
             mock_capacity_reservations[1:2],
             False,
             "The placement group provided 'test-2' targets the 'mock-type' instance type but there "
+            "are no ODCRs included in the resource group that target that instance type.",
+        ),
+        # A placement group managed by ParallelCluster is never the one of an existing capacity reservation
+        (
+            PlacementGroup(enabled=True),
+            CapacityReservationTarget(capacity_reservation_id="cr-123"),
+            ["mock-subnet-3"],
+            ["mock-type"],
+            mock_capacity_reservations[1:2],
+            False,
+            "The placement group managed by ParallelCluster targets the 'mock-type' instance type but there "
             "are no ODCRs included in the resource group that target that instance type.",
         ),
         (
@@ -1500,6 +1536,60 @@ def test_placement_group_capacity_reservation_validator(
         multi_az_enabled=multi_az_enabled,
     )
     assert_failure_messages(actual_failure, expected_message)
+
+
+@pytest.mark.parametrize(
+    "placement_group, describe_placement_group_side_effect, expected_message",
+    [
+        # The capacity reservation exposes its placement group by name, so the configured id is resolved into its
+        # name before the two are compared: they match and no failure is reported.
+        (PlacementGroup(id="pg-08ffdeae747b4a0f1"), None, None),
+        # The id resolves into the name of a group the capacity reservation is not in
+        (
+            PlacementGroup(id="pg-08ffdeae747b4a0f2"),
+            None,
+            "The placement group provided 'other-pg' targets the 'mock-type' instance type but there "
+            "are no ODCRs included in the resource group that target that instance type.",
+        ),
+        # The placement group cannot be described: PlacementGroupNamingValidator reports it, so this validator is
+        # not expected to report a failure of its own.
+        (
+            PlacementGroup(id="pg-08ffdeae747b4a0f1"),
+            AWSClientError("describe_placement_groups", "The placement group does not exist"),
+            None,
+        ),
+        # A group given by name is compared as is, without being resolved
+        (PlacementGroup(name="mock-arn"), None, None),
+    ],
+)
+def test_placement_group_capacity_reservation_validator_with_placement_group_id(
+    mocker, placement_group, describe_placement_group_side_effect, expected_message
+):
+    mock_aws_api(mocker)
+    mocker.patch(
+        "pcluster.aws.ec2.Ec2Client.describe_capacity_reservations",
+        side_effect=lambda capacity_reservation_ids: mock_capacity_reservations[1:2],
+    )
+    mocker.patch("pcluster.aws.ec2.Ec2Client.get_subnet_avail_zone", return_value="mock-zone")
+    group_names = {"pg-08ffdeae747b4a0f1": "mock-arn", "pg-08ffdeae747b4a0f2": "other-pg"}
+    describe_placement_group = mocker.patch(
+        "pcluster.aws.ec2.Ec2Client.describe_placement_group",
+        side_effect=describe_placement_group_side_effect
+        or (lambda group_id: {"PlacementGroups": [{"GroupName": group_names[group_id], "GroupId": group_id}]}),
+    )
+
+    actual_failure = PlacementGroupCapacityReservationValidator().execute(
+        placement_group=placement_group,
+        odcr=CapacityReservationTarget(capacity_reservation_id="cr-321"),
+        subnet="mock-subnet-1",
+        instance_types=["mock-type"],
+        multi_az_enabled=False,
+    )
+    assert_failure_messages(actual_failure, expected_message)
+    if placement_group.id:
+        describe_placement_group.assert_called_once_with(group_id=placement_group.id)
+    else:
+        describe_placement_group.assert_not_called()
 
 
 @pytest.mark.parametrize(

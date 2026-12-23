@@ -22,9 +22,11 @@ from pcluster.config.cluster_config import (
     Database,
     Efa,
     ExternalSlurmdbd,
+    PlacementGroup,
     RootVolume,
     SharedEbs,
     SlurmComputeResource,
+    SlurmComputeResourceNetworking,
     SlurmQueue,
     SlurmQueueNetworking,
     SlurmScheduling,
@@ -38,6 +40,7 @@ from pcluster.validators.cluster_validators import (
     FSX_SUPPORTED_ARCHITECTURES_OSES,
     ArchitectureOsValidator,
     ClusterNameValidator,
+    ComputeResourceLaunchTemplateValidator,
     ComputeResourceSizeValidator,
     DcvValidator,
     DeletionPolicyValidator,
@@ -2014,6 +2017,45 @@ def test_merge_tags(tag_lists, expected):
     tag_lists = [[Tag(tag["key"], tag["value"]) for tag in tags] if tags is not None else None for tags in tag_lists]
     merged = merge_tags(*tag_lists)
     assert_that([(tag.key, tag.value) for tag in merged]).is_equal_to(expected)
+
+
+@pytest.mark.parametrize(
+    "queue_placement_group, compute_resource_placement_group, expected_placement",
+    [
+        (PlacementGroup(implied=True), PlacementGroup(implied=True), {}),
+        # A managed placement group does not exist yet, so the dry run cannot reference it
+        (PlacementGroup(enabled=True), PlacementGroup(implied=True), {}),
+        (PlacementGroup(name="test-pg"), PlacementGroup(implied=True), {"GroupName": "test-pg"}),
+        # The queue level placement group applies when the compute resource does not set one
+        (PlacementGroup(id="pg-08ffdeae747b4a0f1"), PlacementGroup(implied=True), {"GroupId": "pg-08ffdeae747b4a0f1"}),
+        # The compute resource level placement group overrides the queue level one
+        (PlacementGroup(id="pg-08ffdeae747b4a0f1"), PlacementGroup(name="cr-pg"), {"GroupName": "cr-pg"}),
+    ],
+)
+def test_compute_resource_launch_template_validator_placement_group(
+    mocker, queue_placement_group, compute_resource_placement_group, expected_placement
+):
+    """Verify that the dry run references the placement group the compute resource is launched in."""
+    mock_aws_api(mocker)
+    test_compute_resource = mocker.patch.object(ComputeResourceLaunchTemplateValidator, "_test_compute_resource")
+    queue = SlurmQueue(
+        name="queue1",
+        networking=SlurmQueueNetworking(subnet_ids=["subnet-12345678"], placement_group=queue_placement_group),
+        compute_resources=[
+            SlurmComputeResource(
+                name="cr1",
+                instance_type="c5.xlarge",
+                networking=SlurmComputeResourceNetworking(placement_group=compute_resource_placement_group),
+            )
+        ],
+    )
+
+    actual_failures = ComputeResourceLaunchTemplateValidator().execute(
+        queue=queue, root_volume_device_name="/dev/xvda", ami_id="ami-12345678", tags=[], imds_support="v2.0"
+    )
+
+    assert_failure_messages(actual_failures, None)
+    assert_that(test_compute_resource.call_args.kwargs["placement_group"]).is_equal_to(expected_placement)
 
 
 def get_network_card_list(index_list):
