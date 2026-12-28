@@ -21,6 +21,7 @@ import re
 import boto3
 import pytest
 from assertpy import assert_that
+from botocore.exceptions import ClientError
 from cfn_stacks_factory import CfnStacksFactory, CfnVpcStack
 from framework.credential_providers import aws_credential_provider
 from framework.fixture_utils import xdist_session_fixture
@@ -266,6 +267,38 @@ def get_az_id_to_az_name_map(region, credential, zone_types=None):
     }
 
 
+def is_vpc_bpa_exclusion_supported(region, credential):
+    """
+    Return True if the VPCs created by the tests can be excluded from VPC Block Public Access (BPA).
+
+    When BPA is enabled, the internet gateway traffic is blocked: the nodes in the public subnets cannot reach the
+    internet and the test runner cannot reach them through SSH. The exclusion is added even when BPA is off,
+    because BPA can be enabled in the account while the tests are running.
+    The exclusion is skipped only when its creation would fail, because that would fail the whole VPC stack.
+    """
+    with aws_credential_provider(region, credential):
+        try:
+            options = boto3.client("ec2", region_name=region).describe_vpc_block_public_access_options()[
+                "VpcBlockPublicAccessOptions"
+            ]
+            # Raises an exception if the resource type is not available in the region.
+            boto3.client("cloudformation", region_name=region).describe_type(
+                Type="RESOURCE", TypeName="AWS::EC2::VPCBlockPublicAccessExclusion"
+            )
+        except ClientError as e:
+            logging.warning("VPC BPA exclusions are not available in %s, skipping them: %s", region, e)
+            return False
+
+    if options.get("ExclusionsAllowed") == "not-allowed":
+        logging.warning(
+            "VPC BPA exclusions are not allowed in %s, skipping them. BPA mode: %s",
+            region,
+            options.get("InternetGatewayBlockMode"),
+        )
+        return False
+    return True
+
+
 # If stack creation fails it'll retry once more. This is done to mitigate failures due to resources
 # not available in randomly picked AZs.
 @retry(
@@ -420,6 +453,7 @@ def vpc_stacks_shared(cfn_stacks_factory, request, key_name):
             bastion_key_name=key_name,
             bastion_image_id=bastion_image_id,
             region=region,
+            create_bpa_exclusion=is_vpc_bpa_exclusion_supported(region, credential),
         ).build()
         vpc_stacks_dict[region] = _create_vpc_stack(
             request, template, region, default_az_id, list(az_id_name_dict), cfn_stacks_factory
@@ -495,6 +529,7 @@ def vpc_stack_with_endpoints(region, request, key_name, vpc_stack):
         bastion_key_name=key_name,
         bastion_image_id=bastion_image_id,
         region=region,
+        create_bpa_exclusion=is_vpc_bpa_exclusion_supported(region, credential),
     ).build()
 
     yield _create_stack(request, template, region, default_az_id, [default_az_id], stack_factory)
