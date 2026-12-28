@@ -13,6 +13,7 @@ from conftest_networking import (
     CIDR_FOR_PRIVATE_SUBNETS,
     CIDR_FOR_PUBLIC_SUBNETS,
     get_az_setup_for_region,
+    is_vpc_bpa_exclusion_supported,
     subnet_name,
 )
 from network_template_builder import Gateways, NetworkTemplateBuilder, SubnetConfig, VPCConfig
@@ -74,6 +75,7 @@ def vpc_stack_for_database(region, request):
     template = NetworkTemplateBuilder(
         vpc_configuration=vpc_config,
         default_availability_zone=default_az_name,
+        create_bpa_exclusion=is_vpc_bpa_exclusion_supported(region, credential),
     ).build()
 
     yield _create_stack(request, template, region, default_az_id, [default_az_id], stack_factory)
