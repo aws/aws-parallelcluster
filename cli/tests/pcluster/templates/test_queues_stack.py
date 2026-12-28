@@ -116,6 +116,23 @@ def test_compute_nodes_iam_permissions(
             iam_policy_assertion.assert_iam_policy_properties(asset_content_iam_policies, policies_id)
 
 
+def test_compute_nodes_startup_time_metric_permissions(mocker, test_datadir):
+    _, cdk_assets = get_generated_template_and_cdk_assets(mocker, "config.yaml", test_datadir)
+
+    policies_id = "ParallelClusterPolicies15b342af42246b70"
+    asset_content_iam_policies = get_asset_content_with_resource_name(cdk_assets, policies_id)
+    statements = asset_content_iam_policies["Resources"][policies_id]["Properties"]["PolicyDocument"]["Statement"]
+    assert_that(statements).contains(
+        {
+            "Action": "cloudwatch:PutMetricData",
+            "Condition": {"StringEquals": {"cloudwatch:namespace": "ParallelCluster"}},
+            "Effect": "Allow",
+            "Resource": "*",
+            "Sid": "StartupTimeMetric",
+        }
+    )
+
+
 @freeze_time("2024-01-15T15:30:45")
 @pytest.mark.parametrize(
     "config_file_name, expected_compute_node_dna_json_file_name, expected_compute_node_extra_json_file_name",
