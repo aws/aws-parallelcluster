@@ -10,7 +10,7 @@
 # This file is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, express or implied.
 # See the License for the specific language governing permissions and limitations under the License.
 from enum import Enum, auto
-from typing import List, NamedTuple
+from typing import NamedTuple, Sequence
 
 from assertpy import assert_that
 from troposphere import Equals, GetAtt, If, Not, Output, Parameter, Ref, Tags, Template, ec2
@@ -64,11 +64,11 @@ class VPCConfig(NamedTuple):
 
     name: str = "vpc"
     cidr: str = "10.0.0.0/16"
-    additional_cidr_blocks: List[str] = []
+    additional_cidr_blocks: Sequence[str] = ()
     enable_dns_support: bool = True
     enable_dns_hostnames: bool = True
     has_internet_gateway: bool = True
-    subnets: List[SubnetConfig] = [SubnetConfig()]
+    subnets: Sequence[SubnetConfig] = (SubnetConfig(),)
     tags: Tags = Tags(Name=Ref("AWS::StackName"), Stack=Ref("AWS::StackId"))
 
 
