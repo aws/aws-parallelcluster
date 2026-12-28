@@ -116,6 +116,46 @@ def test_compute_nodes_iam_permissions(
             iam_policy_assertion.assert_iam_policy_properties(asset_content_iam_policies, policies_id)
 
 
+@pytest.mark.parametrize(
+    "dev_settings, expected_statements",
+    [
+        pytest.param(None, [], id="no dev settings"),
+        pytest.param({"ComputeStartupTimeMetricEnabled": False}, [], id="metric disabled"),
+        pytest.param(
+            {"ComputeStartupTimeMetricEnabled": True},
+            [
+                {
+                    "Action": "cloudwatch:PutMetricData",
+                    "Condition": {"StringEquals": {"cloudwatch:namespace": "ParallelCluster"}},
+                    "Effect": "Allow",
+                    "Resource": "*",
+                    "Sid": "ComputeStartupTimeMetric",
+                }
+            ],
+            id="metric enabled",
+        ),
+    ],
+)
+def test_compute_nodes_startup_time_metric_permission(mocker, test_datadir, dev_settings, expected_statements):
+    """Compute nodes can publish metrics only if the startup time metric is enabled."""
+    mock_aws_api(mocker)
+    mock_bucket_object_utils(mocker)
+
+    input_yaml = load_yaml_dict(test_datadir / "config.yaml")
+    if dev_settings is not None:
+        input_yaml["DevSettings"] = dev_settings
+    cluster_config = ClusterSchema(cluster_name="clustername").load(input_yaml)
+    _, cdk_assets = CDKTemplateBuilder().build_cluster_template(
+        cluster_config=cluster_config, bucket=dummy_cluster_bucket(), stack_name="clustername"
+    )
+
+    policies_id = "ParallelClusterPolicies15b342af42246b70"
+    policies = get_asset_content_with_resource_name(cdk_assets, policies_id)["Resources"][policies_id]
+    statements = policies["Properties"]["PolicyDocument"]["Statement"]
+    metric_statements = [statement for statement in statements if "cloudwatch:PutMetricData" in statement["Action"]]
+    assert_that(metric_statements).is_equal_to(expected_statements)
+
+
 @freeze_time("2024-01-15T15:30:45")
 @pytest.mark.parametrize(
     "config_file_name, expected_compute_node_dna_json_file_name, expected_compute_node_extra_json_file_name",
