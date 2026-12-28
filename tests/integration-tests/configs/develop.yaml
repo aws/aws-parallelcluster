@@ -923,7 +923,8 @@ test-suites:
   performance_tests:
     test_osu.py::test_osu:
       dimensions:
-        - regions: [ {{ c5n_18xlarge_CAPACITY_RESERVATION_35_INSTANCES_1_HOURS_YESPG_NO_ROCKY_OS_X86_0 }} ]
+        # 1 head node (no placement group) + 32 compute nodes and 2 spare instances (placement group)
+        - regions: [ {{ c5n_18xlarge_CAPACITY_RESERVATION_1_INSTANCES_1_HOURS_NOPG_NO_ROCKY_OS_X86_0__c5n_18xlarge_CAPACITY_RESERVATION_34_INSTANCES_1_HOURS_YESPG_NO_ROCKY_OS_X86_0 }} ]
           instances: [ "c5n.18xlarge" ]
           oss: [{{ NO_ROCKY_OS_X86_0 }}] # ParallelCluster does not release official Rocky images. Skip the test.
           schedulers: [ "slurm" ]
