@@ -171,7 +171,7 @@ def _check_file_integrity(file, checksum_file, algorithm):
         expected_checksum = f.read().split(" ")[0]
     file_checksum = _checksum(file, False, algorithm)
     if expected_checksum != file_checksum:
-        raise Exception("Computed checksum %s does not match expected one %s", file_checksum, expected_checksum)
+        raise Exception("Computed checksum %s does not match expected one %s" % (file_checksum, expected_checksum))
 
 
 def _download_file(url, file_path):
