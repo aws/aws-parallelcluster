@@ -17,10 +17,6 @@
 /tests/integration-tests/requirements.txt
 /util/diagnostics/requirements.txt
 
-# Gradle
-/api/build.gradle
-/api/spec/smithy/build.gradle.kts
-
 # GitHub Actions
 /.github/workflows/bump_version.yml
 /.github/workflows/changelog_enforcer.yml
