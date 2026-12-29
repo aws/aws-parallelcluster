@@ -38,6 +38,7 @@ from pcluster.config.common import SharedStorageType
 from pcluster.constants import (
     COOKBOOK_PACKAGES_VERSIONS,
     CW_LOGS_RETENTION_DAYS_DEFAULT,
+    CW_METRICS_NAMESPACE,
     IAM_ROLE_PATH,
     LAMBDA_VPC_ACCESS_MANAGED_POLICY,
     PCLUSTER_CLUSTER_NAME_TAG,
@@ -50,6 +51,7 @@ from pcluster.launch_template_utils import _LaunchTemplateBuilder
 from pcluster.models.s3_bucket import S3Bucket, parse_bucket_url
 from pcluster.utils import (
     create_hash_suffix,
+    get_attr,
     get_installed_version,
     get_needed_ultraserver_capacity_block_statuses,
     get_resource_name_from_resource_arn,
@@ -1085,7 +1087,7 @@ class ComputeNodeIamResources(NodeIamResourcesBase):
         super().__init__(scope, id, config, node, shared_storage_infos, name, log_group_name)
 
     def _build_policy(self) -> List[iam.PolicyStatement]:
-        return [
+        policy = [
             iam.PolicyStatement(
                 sid="Ec2",
                 actions=[
@@ -1127,6 +1129,19 @@ class ComputeNodeIamResources(NodeIamResourcesBase):
                 ],
             ),
         ]
+
+        if get_attr(self._config, "dev_settings.compute_startup_time_metric_enabled", default=False):
+            policy.append(
+                iam.PolicyStatement(
+                    sid="StartupTimeMetric",
+                    actions=["cloudwatch:PutMetricData"],
+                    effect=iam.Effect.ALLOW,
+                    resources=["*"],
+                    conditions={"StringEquals": {"cloudwatch:namespace": CW_METRICS_NAMESPACE}},
+                )
+            )
+
+        return policy
 
 
 def get_lambda_log_group_prefix(function_id: str):
