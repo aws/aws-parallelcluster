@@ -208,14 +208,22 @@ def main(db_endpoint, db_port, db_user, secret_arn, region):
     except RuntimeError as e:
         logger.warning(f"Could not fetch S3 config: {str(e)}")
 
-    # Resolve missing parameters from S3 config; log the source of each value
-    try:
-        db_config = s3_config["Scheduling"]["SlurmSettings"]["Database"] if s3_config else {}
+    # Resolve missing parameters from S3 config, which may be unavailable or have no Database section
+    db_config = (s3_config or {}).get("Scheduling", {}).get("SlurmSettings", {}).get("Database", {})
+    if db_config.get("Uri"):
         db_endpoint_config, db_port_config = parse_db_uri(db_config["Uri"])
         db_endpoint = db_endpoint or db_endpoint_config
         db_port = db_port or db_port_config
-        db_user = db_user or db_config["UserName"]
-        secret_arn = secret_arn or db_config["PasswordSecretArn"]
+    db_user = db_user or db_config.get("UserName")
+    secret_arn = secret_arn or db_config.get("PasswordSecretArn")
+
+    params = {"--db-endpoint": db_endpoint, "--db-port": db_port, "--db-user": db_user, "--secret-arn": secret_arn}
+    missing = [option for option, value in params.items() if not value]
+    if missing:
+        logger.error(f"Not found in the cluster configuration, please specify: {', '.join(missing)}")
+        raise SystemExit(1)
+
+    try:
         region = region or read_dna_json()["cluster"]["region"]
     except RuntimeError as e:
         logger.error(str(e))
