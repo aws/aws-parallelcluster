@@ -12,7 +12,7 @@ CHANGELOG
 - Allow only root and the kernel to connect to NFS servers (port 2049) from the cluster nodes. Mounted file systems are
   not affected, but NFS clients that run as a non-root user can no longer connect.
 - Restrict the IAM permissions of compute and login nodes on the cluster DynamoDB table, so that they can only write the
-  the items that report their cluster configuration version.
+  items that report their cluster configuration version.
 - Restrict the access to the ParallelCluster API to the exact ARN of the `PCAPIUserRole` role when the role is created by
   the API stack, rather than to an ARN pattern.
 - Generate the SSH keys of directory service users with the identity of the user rather than root.
