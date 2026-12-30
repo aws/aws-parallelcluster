@@ -144,7 +144,7 @@ def test_compute_nodes_startup_time_metric_permissions(mocker, test_datadir):
     assert_that(statements).contains(
         {
             "Action": "cloudwatch:PutMetricData",
-            "Condition": {"StringEquals": {"cloudwatch:namespace": "ParallelCluster"}},
+            "Condition": {"StringEquals": {"cloudwatch:namespace": "ParallelCluster/clustername"}},
             "Effect": "Allow",
             "Resource": "*",
             "Sid": "StartupTimeMetric",

@@ -223,6 +223,16 @@ def get_cloud_watch_logs_policy_statement(resource: str) -> iam.PolicyStatement:
     )
 
 
+def get_cluster_events_filter_pattern(cluster_name: str, conditions: str) -> str:
+    """
+    Return the metric filter pattern matching the events of the cluster that satisfy the conditions.
+
+    The metric filters take the ClusterName dimension from the event,
+    so they must match only the events that carry the name of their own cluster.
+    """
+    return f'{{ $.cluster-name = "{cluster_name}" && ({conditions}) }}'
+
+
 def get_cloud_watch_logs_retention_days(config: BaseClusterConfig) -> int:
     """Return value to use for CloudWatch logs retention days."""
     if config.monitoring.logs.cloud_watch.retention_in_days == 0:
@@ -1147,7 +1157,9 @@ class ComputeNodeIamResources(NodeIamResourcesBase):
                     actions=["cloudwatch:PutMetricData"],
                     effect=iam.Effect.ALLOW,
                     resources=["*"],
-                    conditions={"StringEquals": {"cloudwatch:namespace": CW_METRICS_NAMESPACE}},
+                    conditions={
+                        "StringEquals": {"cloudwatch:namespace": f"{CW_METRICS_NAMESPACE}/{self._config.cluster_name}"}
+                    },
                 )
             )
 
