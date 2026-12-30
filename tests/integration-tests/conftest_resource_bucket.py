@@ -39,9 +39,16 @@ def install_pc(basepath, pc_version):
     cli_dir = root / "cli"
     try:
         logger.info("installing ParallelCluster packages...")
-        subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "jsonschema==4.17.3", f"{cli_dir}[awslambda]", "-t", tempdir]
-        )
+        # pip builds the wheel inside the source tree (cli/build), which is shared by the tests of all regions.
+        # Build from a private copy, because parallel builds delete each other's files.
+        with tempfile.TemporaryDirectory() as build_dir:
+            cli_copy = Path(build_dir) / "cli"
+            shutil.copytree(
+                cli_dir, cli_copy, ignore=shutil.ignore_patterns("build", "*.egg-info", "__pycache__", ".tox", "tests")
+            )
+            subprocess.check_call(
+                [sys.executable, "-m", "pip", "install", "jsonschema==4.17.3", f"{cli_copy}[awslambda]", "-t", tempdir]
+            )
         # The following are provided by the lambda runtime
         shutil.rmtree(tempdir / "botocore")
         shutil.rmtree(tempdir / "boto3")
