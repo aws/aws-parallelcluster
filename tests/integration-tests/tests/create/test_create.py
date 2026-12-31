@@ -66,7 +66,8 @@ def test_create_imds_secured(
     """
     Test IMDS access with different configurations.
     In particular, it also verifies that IMDS access is preserved on instance reboot.
-    Also checks that the cluster instances respect the desired ImdsSupport setting.
+    Also checks that the cluster instances respect the desired ImdsSupport setting,
+    and that the IMDS access of a single user can be changed when the IMDS is secured.
     """
     cluster_config = pcluster_config_reader(imds_secured=imds_secured)
     cluster = clusters_factory(cluster_config, raise_on_error=True)
@@ -83,6 +84,9 @@ def test_create_imds_secured(
     assert_head_node_is_running(region, cluster)
     assert_aws_identity_access_is_correct(cluster, users_allow_list)
     assert_cluster_imds_v2_requirement_status(region, cluster, status)
+
+    if imds_secured:
+        _test_imds_access_of_single_user(cluster, user="slurm")
 
 
 @pytest.mark.usefixtures("instance", "scheduler")
@@ -243,6 +247,17 @@ def test_cluster_creation_with_invalid_ebs(
         }
     ]
     assert_that(cluster.creation_response.get("failures")).is_equal_to(expected_failures)
+
+
+def _test_imds_access_of_single_user(cluster, user):
+    """Allow, deny and allow again the IMDS access of the user, checking the access after every change."""
+    remote_command_executor = RemoteCommandExecutor(cluster)
+    for option, allowed in [("--allow", True), ("--deny", False), ("--allow", True)]:
+        logging.info(f"Running imds-access.sh {option} {user}")
+        remote_command_executor.run_remote_command(
+            f"sudo /opt/parallelcluster/scripts/imds/imds-access.sh {option} {user}"
+        )
+        assert_aws_identity_access_is_correct(cluster, {user: allowed}, remote_command_executor)
 
 
 def _get_failure_reason(events):
