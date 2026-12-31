@@ -117,6 +117,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
+          # setup-java v1 installed Zulu by default; v2+ requires the distribution.
+          distribution: zulu
           java-version: 11
       - run: |
           sudo npm install -g redoc-cli
