@@ -11,10 +11,8 @@ jobs:
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: dangoslen/changelog-enforcer@v1.4.0
+    - uses: actions/checkout@v7
+    - uses: dangoslen/changelog-enforcer@v3.7.0
       with:
         changeLogPath: CHANGELOG.md
-        skipLabel: skip-changelog-update
-        # changelog-enforcer v3 reads skipLabels and ignores skipLabel. Keep both until the upgrade to v3.
         skipLabels: skip-changelog-update
