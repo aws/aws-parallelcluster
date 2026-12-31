@@ -28,12 +28,14 @@ jobs:
           exit 1
         fi
         echo "Version format validated: ${{ inputs.pcluster-version }}"
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
         ref: ${{ inputs.branch }}
-    - uses: actions/setup-java@v1
+    - uses: actions/setup-java@v6
       with:
+        # setup-java v1 installed Zulu by default; v2+ requires the distribution.
+        distribution: zulu
         java-version: 11
     - run: |
         sudo npm install -g redoc-cli
@@ -42,7 +44,7 @@ jobs:
       run: ./util/bump-version.sh  --version ${{ inputs.pcluster-version }}
         
     - name: Create a Pull Request
-      uses: peter-evans/create-pull-request@v6
+      uses: peter-evans/create-pull-request@v8
       with:
         commit-message: 'Bump version to ${{ inputs.pcluster-version }}'
         title: 'Bump version to ${{ inputs.pcluster-version }}'
