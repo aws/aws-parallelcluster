@@ -8,7 +8,7 @@ jobs:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-security-exclusions-check') }}
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
     - name: Check for nosec/nosemgrep in added lines
