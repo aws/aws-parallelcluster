@@ -9,17 +9,34 @@
 # or in the "LICENSE.txt" file accompanying this file.
 # This file is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, express or implied.
 # See the License for the specific language governing permissions and limitations under the License.
+import json
 import logging
 
 import boto3
 import pytest
 from assertpy import assert_that
+from cfn_flip import to_json
 from cfn_stacks_factory import CfnStack
-from conftest_networking import get_az_id_to_az_name_map
+from conftest_networking import get_az_id_to_az_name_map, is_vpc_bpa_exclusion_supported
 from remote_command_executor import RemoteCommandExecutor
 from utils import generate_stack_name
 
 from tests.common.schedulers_common import SlurmCommands
+
+
+def _add_vpc_bpa_exclusion(template_body):
+    """
+    Exclude the VPC of the proxy template from VPC Block Public Access (BPA).
+
+    The proxy depends on the exclusion because it installs packages from the internet at boot.
+    """
+    template = json.loads(to_json(template_body))
+    template["Resources"]["VpcBpaExclusion"] = {
+        "Type": "AWS::EC2::VPCBlockPublicAccessExclusion",
+        "Properties": {"InternetGatewayExclusionMode": "allow-bidirectional", "VpcId": {"Ref": "Vpc"}},
+    }
+    template["Resources"]["Proxy"]["DependsOn"].append("VpcBpaExclusion")
+    return json.dumps(template)
 
 
 @pytest.fixture(scope="class")
@@ -51,6 +68,8 @@ def proxy_stack_factory(region, request, cfn_stacks_factory, az_id):
                     template=template_body,
                 )
             else:
+                if is_vpc_bpa_exclusion_supported(region, request.config.getoption("credential")):
+                    template_body = _add_vpc_bpa_exclusion(template_body)
                 stack_name = generate_stack_name("integ-tests-proxy", request.config.getoption("stackname_suffix"))
                 subnet_az = (
                     get_az_id_to_az_name_map(region, request.config.getoption("credential")).get(az_id, "")

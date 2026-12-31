@@ -6,6 +6,9 @@ on:
 jobs:
   # Enforces the update of a changelog file on every pull request 
   changelog:
+    # Dependabot pull requests only update dependencies and do not need a changelog entry.
+    # Skipping them lets the Dependabot Auto-Merge app merge security updates.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v2
@@ -13,3 +16,5 @@ jobs:
       with:
         changeLogPath: CHANGELOG.md
         skipLabel: skip-changelog-update
+        # changelog-enforcer v3 reads skipLabels and ignores skipLabel. Keep both until the upgrade to v3.
+        skipLabels: skip-changelog-update

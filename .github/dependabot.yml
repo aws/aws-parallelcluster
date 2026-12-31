@@ -7,3 +7,17 @@ updates:
     directory: "/cli"
     schedule:
       interval: "daily"
+
+  # GitHub Actions require to scan the directory / by design.
+  # Ref: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference#directories-or-directory--
+  #
+  # All actions are grouped into a single pull request.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - "*"

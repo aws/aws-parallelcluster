@@ -23,6 +23,7 @@ from troposphere.ec2 import (
     RouteTable,
     Subnet,
     SubnetRouteTableAssociation,
+    VPCBlockPublicAccessExclusion,
     VPCCidrBlock,
     VPCEndpoint,
     VPCGatewayAttachment,
@@ -104,6 +105,7 @@ class NetworkTemplateBuilder:
         bastion_key_name: str = None,
         bastion_image_id: str = None,
         region: str = None,
+        create_bpa_exclusion: bool = False,
     ):
         self.__template = Template()
         self.__template.set_version("2010-09-09")
@@ -123,6 +125,7 @@ class NetworkTemplateBuilder:
         self.__create_bastion_instance = create_bastion_instance
         self.__bastion_key_name = bastion_key_name
         self.__bastion_image_id = bastion_image_id
+        self.__create_bpa_exclusion = create_bpa_exclusion
 
     def __get_vpc(self, existing_vpc):
         if existing_vpc:
@@ -147,6 +150,8 @@ class NetworkTemplateBuilder:
 
     def build(self):
         """Build the template."""
+        if self.__create_bpa_exclusion:
+            self.__build_bpa_exclusion()
         self.__build_template()
         return self.__template
 
@@ -228,6 +233,16 @@ class NetworkTemplateBuilder:
             )
 
         return vpc, additional_vpc_cidr_blocks
+
+    def __build_bpa_exclusion(self):
+        """Exclude the VPC from VPC Block Public Access (BPA), so that its internet gateway keeps working."""
+        self.__template.add_resource(
+            VPCBlockPublicAccessExclusion(
+                "VpcBpaExclusion",
+                InternetGatewayExclusionMode="allow-bidirectional",
+                VpcId=Ref(self.__vpc),
+            )
+        )
 
     def __build_vpc_endpoints(self, subnet_id, route_table_ids):
         region = self.__region
