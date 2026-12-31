@@ -15,6 +15,4 @@ jobs:
     - uses: dangoslen/changelog-enforcer@v3.7.0
       with:
         changeLogPath: CHANGELOG.md
-        skipLabel: skip-changelog-update
-        # changelog-enforcer v3 reads skipLabels and ignores skipLabel. Keep both until the upgrade to v3.
         skipLabels: skip-changelog-update
