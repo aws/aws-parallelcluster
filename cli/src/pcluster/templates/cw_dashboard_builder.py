@@ -25,6 +25,7 @@ from pcluster.constants import (
     CW_METRICS_NAMESPACE,
     Feature,
 )
+from pcluster.templates.cdk_builder_utils import get_cluster_events_filter_pattern
 from pcluster.utils import is_feature_supported
 
 MAX_WIDTH = 24
@@ -274,7 +275,7 @@ class CWDashboardConstruct(Construct):
         metric_filter = logs.CfnMetricFilter(
             scope=self.stack_scope,
             id=metric_name + " Filter",
-            filter_pattern=filter_pattern,
+            filter_pattern=get_cluster_events_filter_pattern(self.config.cluster_name, filter_pattern),
             log_group_name=self.cw_log_group_name,
             metric_transformations=[
                 logs.CfnMetricFilter.MetricTransformationProperty(
@@ -299,12 +300,9 @@ class CWDashboardConstruct(Construct):
 
         def _generate_metric_filter_pattern(event_type, failure_type=None):
             if failure_type:
-                return (
-                    f"{{ $.event-type = {event_type} && $.detail.failure-type = {failure_type} && "
-                    '$.scheduler = "slurm" }'
-                )
+                return f'$.event-type = {event_type} && $.detail.failure-type = {failure_type} && $.scheduler = "slurm"'
             else:
-                return f'{{ $.event-type = {event_type} && $.scheduler = "slurm" }}'
+                return f'$.event-type = {event_type} && $.scheduler = "slurm"'
 
         metric_value = "$.detail.count"
         launch_failure_event_type = "node-launch-failure-count"
@@ -339,10 +337,10 @@ class CWDashboardConstruct(Construct):
         compute_node_events = [
             _CustomMetricFilter(
                 metric_name="InstanceBootstrapTimeoutErrors",
-                filter_pattern='{ $.event-type = "protected-mode-error-count" && '
+                filter_pattern='$.event-type = "protected-mode-error-count" && '
                 '($.detail.failure-type = "static-replacement-timeout-error" || '
                 '$.detail.failure-type = "dynamic-resume-timeout-error" ) && '
-                '$.scheduler = "slurm" }',
+                '$.scheduler = "slurm"',
                 metric_value=metric_value,
             ),
             _CustomMetricFilter(
@@ -373,8 +371,8 @@ class CWDashboardConstruct(Construct):
             compute_node_events.append(
                 _CustomMetricFilter(
                     metric_name="GpuHealthCheckFailures",
-                    filter_pattern='{ $.event-type = "compute-node-health-check" && $.scheduler = "slurm" && '
-                    '$.detail.health-check-name = "Gpu" && $.detail.health-check-result != 0 }',
+                    filter_pattern='$.event-type = "compute-node-health-check" && $.scheduler = "slurm" && '
+                    '$.detail.health-check-name = "Gpu" && $.detail.health-check-result != 0',
                     metric_value="1",
                 )
             )
@@ -395,26 +393,26 @@ class CWDashboardConstruct(Construct):
             custom_action_errors = [
                 _CustomMetricFilter(
                     metric_name="OnNodeStartDownloadErrors",
-                    filter_pattern='{ $.event-type = "custom-action-error" && $.scheduler = "slurm" && '
-                    '$.detail.action = "OnNodeStart" && $.detail.stage = "downloading"}',
+                    filter_pattern='$.event-type = "custom-action-error" && $.scheduler = "slurm" && '
+                    '$.detail.action = "OnNodeStart" && $.detail.stage = "downloading"',
                     metric_value="1",
                 ),
                 _CustomMetricFilter(
                     metric_name="OnNodeStartRunErrors",
-                    filter_pattern='{ $.event-type = "custom-action-error" && $.scheduler = "slurm" && '
-                    '$.detail.action = "OnNodeStart" && $.detail.stage = "executing"}',
+                    filter_pattern='$.event-type = "custom-action-error" && $.scheduler = "slurm" && '
+                    '$.detail.action = "OnNodeStart" && $.detail.stage = "executing"',
                     metric_value="1",
                 ),
                 _CustomMetricFilter(
                     metric_name="OnNodeConfiguredDownloadErrors",
-                    filter_pattern='{ $.event-type = "custom-action-error" && $.scheduler = "slurm" && '
-                    '$.detail.action = "OnNodeConfigured" && $.detail.stage = "downloading"}',
+                    filter_pattern='$.event-type = "custom-action-error" && $.scheduler = "slurm" && '
+                    '$.detail.action = "OnNodeConfigured" && $.detail.stage = "downloading"',
                     metric_value="1",
                 ),
                 _CustomMetricFilter(
                     metric_name="OnNodeConfiguredRunErrors",
-                    filter_pattern='{ $.event-type = "custom-action-error" && $.scheduler = "slurm" && '
-                    '$.detail.action = "OnNodeConfigured" && $.detail.stage = "executing"}',
+                    filter_pattern='$.event-type = "custom-action-error" && $.scheduler = "slurm" && '
+                    '$.detail.action = "OnNodeConfigured" && $.detail.stage = "executing"',
                     metric_value="1",
                 ),
             ]
@@ -433,8 +431,8 @@ class CWDashboardConstruct(Construct):
                 [
                     _CustomMetricFilter(
                         metric_name="MaxDynamicNodeIdleTime",
-                        filter_pattern='{ $.event-type = "compute-node-idle-time" && $.scheduler = "slurm" && '
-                        '$.detail.node-type = "dynamic"}',
+                        filter_pattern='$.event-type = "compute-node-idle-time" && $.scheduler = "slurm" && '
+                        '$.detail.node-type = "dynamic"',
                         metric_value="$.detail.longest-idle-time",
                         metric_statistic="max",
                         metric_unit="Seconds",

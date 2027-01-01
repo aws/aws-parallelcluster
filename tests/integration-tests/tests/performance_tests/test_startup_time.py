@@ -85,7 +85,7 @@ def get_metric(os, cluster, instance_type, instance_id, cw_client):
     ]
 
     result = cw_client.get_metric_statistics(
-        Namespace="ParallelCluster",
+        Namespace=f"ParallelCluster/{cluster.name}",
         MetricName="StartupTime",
         Dimensions=dimensions,
         StartTime=datetime.now() - relativedelta(years=1),

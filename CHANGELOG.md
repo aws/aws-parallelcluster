@@ -1,6 +1,12 @@
 CHANGELOG
 =========
 
+3.17.0
+------
+
+**CHANGES**
+- Make the CloudWatch metric filters of the cluster count only the log events of their own cluster.
+
 3.16.5
 ------
 

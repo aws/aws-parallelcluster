@@ -75,6 +75,7 @@ def test_cw_dashboard_builder(mocker, test_datadir, set_env, config_file_name, r
 
         metric_filters = _extract_metric_filters(generated_template)
         _verify_metric_filter_dimensions(metric_filters)
+        _verify_metric_filter_patterns(metric_filters)
     else:
         assert_that(output_yaml).does_not_contain("CloudwatchDashboard")
         assert_that(output_yaml).does_not_contain("Head Node EC2 Metrics")
@@ -141,6 +142,13 @@ def _verify_metric_filter_dimensions(metric_filters):
         assert_that(dimensions, description=f"{name} should have dimensions {expected_dimensions}").is_equal_to(
             expected_dimensions
         )
+
+
+def _verify_metric_filter_patterns(metric_filters):
+    for name, properties in metric_filters.items():
+        assert_that(
+            properties["FilterPattern"], description=f"{name} should match only the events of the cluster"
+        ).starts_with('{ $.cluster-name = "clustername" && (').ends_with(") }")
 
 
 def _verify_head_node_instance_metrics_graphs(output_yaml, scheduler, is_cw_logging_enabled):

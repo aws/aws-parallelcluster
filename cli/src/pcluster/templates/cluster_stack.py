@@ -90,6 +90,7 @@ from pcluster.templates.cdk_builder_utils import (
     create_hash_suffix,
     get_cloud_watch_logs_policy_statement,
     get_cloud_watch_logs_retention_days,
+    get_cluster_events_filter_pattern,
     get_common_user_data_env,
     get_custom_tags,
     get_default_instance_tags,
@@ -371,7 +372,9 @@ class ClusterCdkStack:
             clustermgtd_heartbeat_metric_filter = logs.CfnMetricFilter(
                 scope=self.stack,
                 id=f"{CW_METRICS_CLUSTERMGTD_HEARTBEAT}Filter",
-                filter_pattern='{ $.event-type = "clustermgtd-heartbeat" }',
+                filter_pattern=get_cluster_events_filter_pattern(
+                    self.config.cluster_name, '$.event-type = "clustermgtd-heartbeat"'
+                ),
                 log_group_name=self.log_group_name,
                 metric_transformations=[
                     logs.CfnMetricFilter.MetricTransformationProperty(

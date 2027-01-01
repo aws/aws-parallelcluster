@@ -10,6 +10,7 @@
 # This file is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, express or implied.
 # See the License for the specific language governing permissions and limitations under the License.
 import datetime
+import json
 import logging
 import math
 import time
@@ -25,6 +26,7 @@ from time_utils import minutes
 from tests.common.assertions import assert_no_access_denied_in_cloudwatch_agent_log, assert_no_errors_in_service_log
 
 CUSTOM_CW_AGENT_CONFIG_SCRIPT = "custom_cw_agent_config.sh"
+FAKE_INSTANCE_ID = "i-00000000000000000"
 
 
 # TODO This test should be converted into a unit test validating the content of the CFN template +
@@ -70,7 +72,12 @@ def test_monitoring(
     # we only perform this test for one of the 3 test conditions
     # because this test could be time-consuming (we allow some retries to ensure we can get metrics data)
     if dashboard_enabled and cw_log_enabled:
+        other_cluster_name = f"{cluster.cfn_name}-other"
+        _publish_heartbeat_events(
+            region, cluster.cfn_resources["CloudWatchLogGroup"], cluster_names=[cluster.cfn_name, other_cluster_name]
+        )
         _test_metrics(cw_client, headnode_instance_id, compute_instance_ids[0], cluster.cfn_name, scheduler)
+        _test_metrics_of_other_clusters(cw_client, cluster.cfn_name, other_cluster_name)
 
     # test dashboard and alarms
     _test_dashboard(cw_client, cluster.cfn_name, region, dashboard_enabled, cw_log_enabled)
@@ -118,6 +125,46 @@ def _test_metrics(cw_client, headnode_instance_id, compute_instance_id, cluster_
     disk_values = _get_metric_data_values(metrics_response_compute, "disk")
     assert_that(mem_values).is_empty()
     assert_that(disk_values).is_empty()
+
+
+def _publish_heartbeat_events(region, log_group_name, cluster_names):
+    """Write to the log group a clustermgtd heartbeat event for each cluster name, with a fake instance id."""
+    logs_client = boto3.client("logs", region_name=region)
+    log_stream_name = "test-monitoring-heartbeat-events"
+    logs_client.create_log_stream(logGroupName=log_group_name, logStreamName=log_stream_name)
+    logs_client.put_log_events(
+        logGroupName=log_group_name,
+        logStreamName=log_stream_name,
+        logEvents=[
+            {
+                "timestamp": int(time.time() * 1000),
+                "message": json.dumps(
+                    {
+                        "event-type": "clustermgtd-heartbeat",
+                        "cluster-name": cluster_name,
+                        "instance-id": FAKE_INSTANCE_ID,
+                    }
+                ),
+            }
+            for cluster_name in cluster_names
+        ],
+    )
+
+
+@retry(stop_max_attempt_number=10, wait_fixed=minutes(1))
+def _test_metrics_of_other_clusters(cw_client, cluster_name, other_cluster_name):
+    """Verify that a log event with the name of another cluster does not generate a metric for that cluster."""
+    start_timestamp, end_timestamp = _get_start_end_timestamp(minutes=20)
+    heartbeat_values = {
+        name: _get_metric_data_values(
+            _get_metric_data(cw_client, start_timestamp, end_timestamp, FAKE_INSTANCE_ID, cluster_name=name),
+            "clustermgtd_heartbeat",
+        )
+        for name in (cluster_name, other_cluster_name)
+    }
+    # The event with the name of the cluster shows that the metric filter has processed the events.
+    assert_that(heartbeat_values[cluster_name]).is_not_empty()
+    assert_that(heartbeat_values[other_cluster_name]).is_empty()
 
 
 @retry(stop_max_attempt_number=10, wait_fixed=minutes(1))
